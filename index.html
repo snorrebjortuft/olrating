@@ -247,6 +247,22 @@
     .guide-card-foot { margin-top: auto; padding-top: 0.75rem; border-top: 1px solid var(--cream2); display: flex; justify-content: space-between; gap: 1rem; font-size: 0.85rem; color: var(--text-muted); }
     .guide-card-foot strong { color: var(--mid); font-weight: 600; white-space: nowrap; }
 
+    /* Feste guider: 📌-knappen ligger oppå kortet, øverst til høyre */
+    .guide-card-wrap { position: relative; display: flex; }
+    .guide-card-wrap .guide-card { flex: 1; }
+    .guide-card-wrap .guide-card-head { padding-right: 3.5rem; }
+    .guide-card-wrap.pinned .guide-card { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+    .pin-btn { position: absolute; top: 0.75rem; right: 0.75rem; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--border-solid); background: white; cursor: pointer; font-size: 1rem; line-height: 1; display: flex; align-items: center; justify-content: center; filter: grayscale(1); opacity: 0.55; transition: all 0.2s; }
+    .pin-btn:hover, .pin-btn:focus-visible { opacity: 1; filter: none; border-color: var(--gold); }
+    .pin-btn[aria-pressed="true"] { filter: none; opacity: 1; background: var(--gold-light); border-color: var(--gold); }
+    /* Overskrifter som skiller festede guider fra resten */
+    .guide-group-title { grid-column: 1 / -1; font-family: 'Playfair Display', serif; font-size: 1.2rem; color: var(--dark); }
+    .guide-group-title:not(:first-child) { margin-top: 1rem; }
+    /* Knappen for å feste guiden man ser på */
+    .pin-toggle { font-family: 'DM Sans', sans-serif; font-size: 0.9rem; padding: 0.6rem 1rem; border: 1.5px solid var(--border-solid); border-radius: 8px; background: white; color: var(--text); cursor: pointer; white-space: nowrap; transition: all 0.2s; }
+    .pin-toggle:hover { border-color: var(--gold); }
+    .pin-toggle[aria-pressed="true"] { background: var(--gold-light); border-color: var(--gold); color: var(--dark); font-weight: 500; }
+
     @media (max-width: 600px) {
       header { flex-direction: column; gap: 1rem; text-align: center; }
       .overview-intro h2 { font-size: 2rem; }
@@ -315,6 +331,9 @@
   <div class="controls">
     <!-- Velg hvilken brukers ølguide som skal vises. Fylles med alle brukere fra databasen -->
     <select id="guide" onchange="changeGuide()"></select>
+
+    <!-- Fest guiden så den vises øverst på forsiden -->
+    <button type="button" class="pin-toggle" id="pin-toggle" aria-pressed="false" onclick="togglePin(currentGuideId)">📌 Fest guide</button>
 
     <!-- Søkefelt kaller renderGrid() hver gang brukeren skriver noe for å oppdatere visningen -->
     <input type="text" id="search" placeholder="Søk på øl, bryggeri eller type..." oninput="renderGrid()" />
@@ -468,6 +487,79 @@
     return { avg: sum / list.length, count: list.length };
   }
 
+  /* ---------- Festede guider ---------- */
+  /* Innloggede brukere lagrer festede guider i tabellen "pins" i Supabase, så de følger med
+  på alle enheter. Uten innlogging lagres de i nettleseren (localStorage).
+  Guider man festet før man logget inn flyttes over til kontoen neste gang.
+  */
+  const PIN_KEY = 'pinned-guides';
+  let pinnedIds = new Set();
+  let pinUserId = null; // Satt når festene lagres i databasen
+
+  function readLocalPins() {
+    try { return JSON.parse(localStorage.getItem(PIN_KEY)) || []; } catch { return []; }
+  }
+  function saveLocalPins() {
+    localStorage.setItem(PIN_KEY, JSON.stringify([...pinnedIds]));
+  }
+
+  async function loadPins() {
+    const local = readLocalPins();
+    pinnedIds = new Set(local);
+    const { data: { session } } = await db.auth.getSession();
+    if (!session) return;
+
+    const { data, error } = await db.from('pins').select('guide_id');
+    // Finnes ikke tabellen ennå (SQL-en er ikke kjørt), brukes nettleseren som før
+    if (error) { console.error(error); return; }
+    pinUserId = session.user.id;
+    pinnedIds = new Set(data.map(p => p.guide_id));
+
+    // Flytt festene fra nettleseren over til kontoen
+    const missing = local.filter(id => !pinnedIds.has(id));
+    if (missing.length) {
+      const { error: upErr } = await db.from('pins').upsert(missing.map(guide_id => ({ user_id: pinUserId, guide_id })));
+      if (upErr) { console.error(upErr); return; }
+      missing.forEach(id => pinnedIds.add(id));
+    }
+    localStorage.removeItem(PIN_KEY);
+  }
+
+  // Fester eller løsner en guide, og tegner siden på nytt
+  async function togglePin(guideId) {
+    if (!guideId) return;
+    const pin = !pinnedIds.has(guideId);
+    pin ? pinnedIds.add(guideId) : pinnedIds.delete(guideId);
+    refreshPins();
+
+    if (!pinUserId) { saveLocalPins(); return; }
+    const { error } = pin
+      ? await db.from('pins').upsert({ user_id: pinUserId, guide_id: guideId })
+      : await db.from('pins').delete().eq('user_id', pinUserId).eq('guide_id', guideId);
+    if (error) {
+      // Lagringen feilet: angre endringen så knappen viser det som faktisk er lagret
+      console.error(error);
+      pin ? pinnedIds.delete(guideId) : pinnedIds.add(guideId);
+      refreshPins();
+      alert('Kunne ikke lagre festet guide. Prøv igjen.');
+    }
+  }
+
+  // Oppdaterer forsiden eller guidevisningen etter at et feste er endret
+  function refreshPins() {
+    if (!document.getElementById('overview').hidden) renderGuideGrid();
+    if (!document.getElementById('guide-view').hidden) { fillGuideSelect(); updatePinToggle(); }
+  }
+
+  // Knappen i guidevisningen viser om guiden er festet
+  function updatePinToggle() {
+    const btn = document.getElementById('pin-toggle');
+    const pinned = pinnedIds.has(currentGuideId);
+    btn.setAttribute('aria-pressed', pinned);
+    btn.textContent = pinned ? '📌 Festet' : '📌 Fest guide';
+    btn.title = pinned ? 'Løsne guiden fra toppen av forsiden' : 'Fest guiden øverst på forsiden';
+  }
+
   // Alle brukere (ølguider) og id-en til guiden som vises nå
   let guides = [];
   let currentGuideId = null;
@@ -477,7 +569,10 @@
   */
   async function loadGuides() {
     // select('*') tar med «Om meg»-teksten (bio) når den kolonnen finnes
-    const { data, error } = await db.from('profiles').select('*').order('created_at', { ascending: true });
+    const [{ data, error }] = await Promise.all([
+      db.from('profiles').select('*').order('created_at', { ascending: true }),
+      loadPins()
+    ]);
     // Hvis profiler ikke kan hentes, vises alle øl som før
     if (error) console.error(error);
     guides = data || [];
@@ -492,19 +587,25 @@
     document.getElementById('guide-view').hidden = false;
     renderNav(true);
 
+    fillGuideSelect();
+    updatePinToggle();
+    updateGuideTitle();
+    loadBeers();
+  }
+
+  // Fyller velgeren med alle guidene. Festede guider står først, merket med 📌
+  function fillGuideSelect() {
     const sel = document.getElementById('guide');
     sel.innerHTML = '';
-    guides.forEach(g => {
+    const sorted = [...guides].sort((a, b) => pinnedIds.has(b.id) - pinnedIds.has(a.id));
+    sorted.forEach(g => {
       const o = document.createElement('option');
-      o.value = g.id; o.textContent = g.display_name + 's ølguide';
+      o.value = g.id; o.textContent = (pinnedIds.has(g.id) ? '📌 ' : '') + g.display_name + 's ølguide';
       if (g.id === currentGuideId) o.selected = true;
       sel.appendChild(o);
     });
     // Ingen grunn til å vise velgeren hvis det bare finnes én guide
     sel.style.display = guides.length > 1 ? '' : 'none';
-
-    updateGuideTitle();
-    loadBeers();
   }
 
   // Bytter til en annen brukers ølguide og oppdaterer lenken så den kan deles
@@ -512,6 +613,7 @@
     currentGuideId = document.getElementById('guide').value;
     history.replaceState(null, '', '?guide=' + currentGuideId);
     document.getElementById('filter-type').value = '';
+    updatePinToggle();
     updateGuideTitle();
     loadBeers();
   }
@@ -1143,10 +1245,24 @@
       return;
     }
 
-    grid.innerHTML = list.map(g => {
+    // Festede guider vises øverst, med egen overskrift
+    const pinned = list.filter(g => pinnedIds.has(g.id));
+    const rest = list.filter(g => !pinnedIds.has(g.id));
+    let html = '';
+    if (pinned.length) {
+      html += '<h3 class="guide-group-title">📌 Festede guider</h3>' + pinned.map(guideCardHtml).join('');
+      if (rest.length) html += '<h3 class="guide-group-title">Alle andre guider</h3>';
+    }
+    grid.innerHTML = html + rest.map(guideCardHtml).join('');
+  }
+
+  // HTML for ett guidekort med 📌-knapp
+  function guideCardHtml(g) {
       const name = escapeHtml(g.display_name);
       const bio = g.bio ? escapeHtml(g.bio.trim()) : '';
+      const pinned = pinnedIds.has(g.id);
       return `
+      <div class="guide-card-wrap${pinned ? ' pinned' : ''}">
       <a class="guide-card${g.count ? '' : ' no-beers'}" href="index.html?guide=${encodeURIComponent(g.id)}">
         <div class="guide-card-head">
           <div class="guide-avatar" aria-hidden="true">${escapeHtml(initials(g.display_name))}</div>
@@ -1163,9 +1279,17 @@
             <strong>Åpne →</strong>
           </div>
         </div>
-      </a>`;
-    }).join('');
+      </a>
+      <button type="button" class="pin-btn" data-guide="${escapeHtml(g.id)}" aria-pressed="${pinned}"
+        aria-label="${pinned ? 'Løsne' : 'Fest'} ${name}s ølguide" title="${pinned ? 'Løsne fra toppen' : 'Fest øverst'}">📌</button>
+      </div>`;
   }
+
+  // Klikk på 📌 på et guidekort
+  document.getElementById('guide-grid').addEventListener('click', e => {
+    const btn = e.target.closest('.pin-btn');
+    if (btn) togglePin(btn.dataset.guide);
+  });
 
   // Start siden: hent ølguidene fra Supabase og vis enten forsiden eller én guide
   loadGuides();
