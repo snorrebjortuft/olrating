@@ -129,6 +129,14 @@
     /* Søkefelt over øllisten */
     .search-input { width: 100%; padding: 0.6rem 0.9rem; border: 1.5px solid var(--border-solid); border-radius: 8px; font-family: 'DM Sans', sans-serif; font-size: 0.95rem; color: var(--text); background: white; outline: none; margin-bottom: 1rem; transition: border-color 0.2s; }
     .search-input:focus { border-color: var(--gold); }
+    /* Profilkortet øverst i adminpanelet (navn på ølguiden) */
+    .profile-card { margin-bottom: 2rem; }
+    .profile-row { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+    .profile-row input { flex: 1; min-width: 200px; padding: 0.6rem 0.9rem; border: 1.5px solid var(--border-solid); border-radius: 8px; font-family: 'DM Sans', sans-serif; font-size: 0.95rem; color: var(--text); outline: none; }
+    .profile-row input:focus { border-color: var(--gold); }
+    .profile-row .btn-submit { width: auto; margin-top: 0; }
+    .profile-link { font-size: 0.85rem; color: var(--text-muted); margin-top: 0.75rem; }
+    .profile-link a { color: var(--gold-dark); }
     .empty-list { text-align: center; padding: 2rem; color: var(--text-muted); font-size: 0.9rem; }
     .loading-list { text-align: center; padding: 2rem; color: var(--text-muted); }
 
@@ -184,6 +192,15 @@
 
   <!-- Admin panel, skjult innlogging -->
   <div id="admin-panel">
+    <!-- Profilkort: navnet på din ølguide som vises på forsiden -->
+    <div class="card profile-card">
+      <h2>Din ølguide</h2>
+      <div class="profile-row">
+        <input type="text" id="p-name" placeholder="Ditt navn, f.eks. Snorre" />
+        <button class="btn-submit" id="profile-btn" onclick="saveProfile()">Lagre navn</button>
+      </div>
+      <div class="profile-link">Din offentlige guide: <a id="guide-link" href="index.html">index.html</a></div>
+    </div>
     <div class="panel-grid">
       <!-- Venstre kolonne: Skjema for å legge til ny øl -->
       <div class="card" id="form-card">
@@ -211,6 +228,12 @@
         <div class="form-group">
           <label>Land</label>
           <input type="text" id="f-country" placeholder="f.eks. Norge" />
+        </div>
+
+        <!-- Tidspunkt for når ølen ble smakt. Fylles automatisk med nå-tid for ny øl -->
+        <div class="form-group">
+          <label>Smakt</label>
+          <input type="datetime-local" id="f-tasted" />
         </div>
 
         <!-- Score slider, kaller updateScore() når man drar den -->
@@ -250,7 +273,7 @@
 
       <!-- Høyre kolonne; liste over alle øl i databasen -->
       <div class="card">
-        <h2>Alle øl (<span id="beer-count">0</span>)</h2>
+        <h2>Mine øl (<span id="beer-count">0</span>)</h2>
         <!-- Søk for å sjekke om en øl allerede er ratet -->
         <input type="search" class="search-input" id="search-input" placeholder="Søk etter navn, bryggeri, type eller land..." oninput="renderList()" />
         <div id="beer-list"><div class="loading-list">Laster...</div></div>
@@ -299,6 +322,9 @@
 
   /* Alle øl hentet fra databasen, brukes av søket */
   let allBeers = [];
+  /* Den innloggede brukeren. Hver bruker har sin egen ølguide,
+  så alle øl som lagres knyttes til denne brukerens id. */
+  let currentUser = null;
 
   /*
   Kjøres automatisk når siden lastes. Supabase husker innloggingen
@@ -306,7 +332,7 @@
   */
   async function init() {
     const { data: { session } } = await db.auth.getSession();
-    if (session) showAdmin();
+    if (session) showAdmin(session.user);
   }
 
   // Innlogging via Supabase Auth
@@ -322,18 +348,22 @@
     btn.textContent = 'Logger inn...';
 
     // Supabase sjekker e-post og passord mot brukerne du har opprettet i Supabase Auth
-    const { error } = await db.auth.signInWithPassword({ email, password });
+    const { data, error } = await db.auth.signInWithPassword({ email, password });
 
     btn.disabled = false;
     btn.textContent = 'Logg inn';
 
     if (error) { errEl.style.display = 'block'; return; } // Feil passord -> vis feilmelding
-    showAdmin(); // Riktig passord -> vis admin panelet
+    showAdmin(data.user); // Riktig passord -> vis admin panelet
   }
 
   // Logg ut
   async function logout() {
     await db.auth.signOut(); // Avslutter sesjonen i Supabase
+    currentUser = null;
+    cancelEdit(); // Tøm skjemaet så neste bruker ikke ser forrige brukers data
+    allBeers = []; // Glem forrige brukers øl og søk
+    document.getElementById('search-input').value = '';
     // Skjul admin panelet og vis innloggingsskjermen igjen
     document.getElementById('admin-panel').style.display = 'none';
     document.getElementById('login-screen').style.display = 'flex';
@@ -343,11 +373,42 @@
   }
 
   // Vis admin panelet etter innlogging
-  function showAdmin() {
+  function showAdmin(user) {
+    currentUser = user;
     document.getElementById('login-screen').style.display = 'none';
     document.getElementById('admin-panel').style.display = 'block';
     document.getElementById('logout-btn').style.display = 'inline-block';
+    loadProfile(); // Hent navnet på ølguiden
     loadList(); // Hent og vis øllisten
+  }
+
+  // Henter profilen til innlogget bruker, og oppretter en hvis den ikke finnes
+  async function loadProfile() {
+    const link = document.getElementById('guide-link');
+    link.href = `index.html?guide=${currentUser.id}`;
+    link.textContent = link.href;
+
+    const { data, error } = await db.from('profiles').select('display_name').eq('id', currentUser.id).maybeSingle();
+    if (error) { console.error(error); return; }
+
+    if (data) {
+      document.getElementById('p-name').value = data.display_name;
+    } else {
+      // Ny bruker: bruk første del av e-posten som navn til brukeren velger noe annet
+      const name = (currentUser.email || 'Ny bruker').split('@')[0];
+      document.getElementById('p-name').value = name;
+      await db.from('profiles').insert([{ id: currentUser.id, display_name: name }]);
+    }
+  }
+
+  // Lagrer navnet på ølguiden
+  async function saveProfile() {
+    const name = document.getElementById('p-name').value.trim();
+    if (!name) { alert('Navn er påkrevd.'); return; }
+    const { error } = await db.from('profiles').upsert({ id: currentUser.id, display_name: name });
+    if (error) { alert('Feil ved lagring: ' + error.message); return; }
+    document.getElementById('toast').textContent = '✓ Navn lagret!';
+    showToast();
   }
 
   // Konverterer score til stjerner (samme som forsiden)
@@ -390,7 +451,7 @@
     // Lag et unikt filnavn basert på tidsstempel (f.eks. "1714000000000.jpg")
     // Dette forhindrer at to bilder overskriver hverandre
     const ext = file.name.split('.').pop();
-    const fileName = `${Date.now()}.${ext}`;
+    const fileName = `${currentUser.id}/${Date.now()}.${ext}`; // Egen mappe per bruker
 
     // Last opp bildet til Supabase Storage (bøtta "beer-image")
     const { error } = await db.storage.from('beer-images').upload(fileName, file, { 
@@ -438,6 +499,8 @@
       country: document.getElementById('f-country').value.trim() || null,
       score: parseFloat(document.getElementById('f-score').value),
       review: document.getElementById('f-review').value.trim() || null,
+      // Gjør om lokal tid fra skjemaet til en ISO-tid som Supabase kan lagre
+      tasted_at: document.getElementById('f-tasted').value ? new Date(document.getElementById('f-tasted').value).toISOString() : null,
       image_url: uploadedImageUrl || null, // URL fra Supabase Storage.
     };
 
@@ -449,7 +512,7 @@
       ({ error } = await db.from('beers').update(beer).eq('id', editingBeerId));
     } else {
       // Vi legger til en ny øl, sett inn en ny rad i databasen.
-      ({ error } = await db.from('beers').insert([beer]));
+      ({ error } = await db.from('beers').insert([{ ...beer, user_id: currentUser.id }]));
     }
 
     // Aktiver knappen igjen etter at Supabase har svart.
@@ -483,6 +546,7 @@
     document.getElementById('f-country').value = b.country || '';
     document.getElementById('f-score').value = b.score || 7;
     document.getElementById('f-review').value = b.review || '';
+    document.getElementById('f-tasted').value = b.tasted_at ? toLocalInputValue(new Date(b.tasted_at)) : '';
     updateScore();
 
     // Vis eksisterende bilde hvis det finnes
@@ -518,6 +582,7 @@
       document.getElementById(id).value = '';
     });
     document.getElementById('f-score').value = 7;
+    document.getElementById('f-tasted').value = toLocalInputValue(new Date()); // Standard: smakt nå
     document.getElementById('file-input').value = '';
     updateScore();
 
@@ -529,6 +594,19 @@
     document.getElementById('submit-btn').textContent = 'Legg til øl';
     document.getElementById('cancel-btn').style.display = 'none';
     document.getElementById('form-card').classList.remove('editing');
+  }
+
+  // Gjør om en dato til formatet datetime-local feltet forventer (YYYY-MM-DDTHH:MM) i lokal tid
+  function toLocalInputValue(d) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  // Formaterer smakstidspunkt pent, f.eks. "21. des. 2026 kl. 10:15"
+  function formatTasted(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString('nb-NO', { day: 'numeric', month: 'short', year: 'numeric' }) +
+      ' kl. ' + d.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });
   }
 
   // Fjern bilde fra forhåndsvisning
@@ -569,8 +647,8 @@
 
   // Henter og viser øllisten til høyre
   async function loadList() {
-    // hent alle øl sortert etter score (høyest først)
-    const { data, error } = await db.from('beers').select('*').order('score', { ascending: false });
+    // hent den innloggede brukerens øl sortert etter score (høyest først)
+    const { data, error } = await db.from('beers').select('*').eq('user_id', currentUser.id).order('score', { ascending: false });
     if (error) { console.error(error); return; }
 
     allBeers = data || [];
@@ -598,7 +676,7 @@
         <div class="beer-list-info">
           <div class="beer-list-name">${b.name}</div>
           <!-- Vis bryggeri og type, eller "Ingen info" hvis begge mangler -->
-          <div class="beer-list-meta">${[b.brewery, b.type].filter(Boolean).join(' · ') || 'Ingen info'}</div>
+          <div class="beer-list-meta">${[b.brewery, b.type, b.tasted_at ? 'Smakt ' + formatTasted(b.tasted_at) : null].filter(Boolean).join(' · ') || 'Ingen info'}</div>
         </div>
         <span class="score-pill">${parseFloat(b.score).toFixed(1)}/10</span>
         <button class="btn-edit" onclick='editBeer(${JSON.stringify(b).replace(/'/g, "&#39;")})' title="Rediger">✏️</button>
@@ -630,6 +708,7 @@
   });
 
   // Oppstart
+  document.getElementById('f-tasted').value = toLocalInputValue(new Date()); // Ny øl får nå-tid som standard
   updateScore(); // Sett riktige stjerner for standard score (7)
   init(); // Sjekk om bruker allerede er logget inn
 </script>

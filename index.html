@@ -70,6 +70,10 @@
     .controls input:focus, .controls select:focus { border-color: var(--gold); }
 
 
+    /* Telleren som viser hvor mange øl som er ratet */
+    .beer-count { font-size: 0.9rem; color: var(--text-muted); margin: -1rem 0 1.5rem; }
+    .beer-count strong { color: var(--mid); font-weight: 500; }
+
     /* Grid som viser alle ølene 
     auto fill betyr at antall kolonner tilpasses skjermbredden automatisk
     */ 
@@ -117,6 +121,9 @@
     .modal-body p { margin-top: 1rem; line-height: 1.7; color: var(--text-muted); font-size: 0.95rem; }
     /* Rad med info som bryggeri, type, ABV og land i popupen */
     .tag-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+    /* Linje med smakstidspunkt i popupen */
+    .tasted-at { margin-top: 0.75rem; font-size: 0.85rem; color: var(--text-muted); }
+    .tasted-at:empty { display: none; }
     .tag { background: var(--cream2); border: 1px solid var(--border); color: var(--mid); font-size: 0.8rem; padding: 3px 10px; border-radius: 20px; }
 
     /* Lightbox – mørkt lag som dekker hele siden når bilde er forstørret */
@@ -146,7 +153,7 @@
 
 <!-- Headeren med logo og navigasjon -->
 <header>
-  <h1>🍺 Ølrating<span>Fasit ølguide</span></h1>
+  <h1>🍺 Ølrating<span id="guide-title">Fasit ølguide</span></h1>
   <!-- Navigasjonslenke til admin siden hvor man kan legge til og redigere øl i databasen -->
   <nav><a href="admin.html">Admin</a></nav>
 </header>
@@ -154,6 +161,9 @@
 <!-- Hovedinnholdet med søk, filter og grid av øl -->
 <main>
   <div class="controls">
+    <!-- Velg hvilken brukers ølguide som skal vises. Fylles med alle brukere fra databasen -->
+    <select id="guide" onchange="changeGuide()"></select>
+
     <!-- Søkefelt kaller renderGrid() hver gang brukeren skriver noe for å oppdatere visningen -->
     <input type="text" id="search" placeholder="Søk på øl, bryggeri eller type..." oninput="renderGrid()" />
     
@@ -163,6 +173,7 @@
       <option value="score-asc">Laveste score</option>
       <option value="name-asc">Navn (A–Å)</option>
       <option value="newest">Nyeste først</option>
+      <option value="tasted-desc">Sist smakt</option>
     </select>
 
     <!-- Nedtrekksmeny for å filtrere på øltype. Fylles dynamisk med alle typer som finnes i databasen når siden lastes -->
@@ -170,6 +181,9 @@
       <option value="">Alle typer</option>
     </select>
   </div>
+
+  <!-- Viser hvor mange øl som er ratet. Fylles inn av JavaScript når ølene er lastet -->
+  <div class="beer-count" id="beer-count"></div>
 
   <!-- Kortene med øl havner her. Starter med en laste melding -->
   <div id="beer-grid"><div class="loading"><span class="loading-spinner">🍺</span>Laster øl...</div></div>
@@ -197,6 +211,8 @@
       </div>
       <!-- Info som bryggeri, type, ABV og land fylles inn som "tags" av JavaScript -->
       <div class="tag-row" id="modal-tags"></div>
+      <!-- Når ølen ble smakt, skjules hvis tidspunkt mangler -->
+      <div class="tasted-at" id="modal-tasted"></div>
       <!-- Anmeldelsensteksten -->
       <p id="modal-review"></p>
     </div>
@@ -222,12 +238,60 @@
   // Lagrer alle øl i minnet så vi slipper å hente dem fra databasen hver gang brukeren søker
   let allBeers = [];
 
+  // Alle brukere (ølguider) og id-en til guiden som vises nå
+  let guides = [];
+  let currentGuideId = null;
+
+  /* Henter alle ølguider (brukerprofiler) og velger hvilken som skal vises.
+  Guiden kan velges i lenken, f.eks. index.html?guide=<bruker-id>, ellers vises den første.
+  */
+  async function loadGuides() {
+    const { data, error } = await db.from('profiles').select('id, display_name').order('created_at', { ascending: true });
+    // Hvis profiler ikke kan hentes, vises alle øl som før
+    if (error) console.error(error);
+    guides = data || [];
+
+    const fromUrl = new URLSearchParams(location.search).get('guide');
+    currentGuideId = guides.some(g => g.id === fromUrl) ? fromUrl : (guides[0] ? guides[0].id : null);
+
+    const sel = document.getElementById('guide');
+    sel.innerHTML = '';
+    guides.forEach(g => {
+      const o = document.createElement('option');
+      o.value = g.id; o.textContent = g.display_name + 's ølguide';
+      if (g.id === currentGuideId) o.selected = true;
+      sel.appendChild(o);
+    });
+    // Ingen grunn til å vise velgeren hvis det bare finnes én guide
+    sel.style.display = guides.length > 1 ? '' : 'none';
+
+    updateGuideTitle();
+    loadBeers();
+  }
+
+  // Bytter til en annen brukers ølguide og oppdaterer lenken så den kan deles
+  function changeGuide() {
+    currentGuideId = document.getElementById('guide').value;
+    history.replaceState(null, '', '?guide=' + currentGuideId);
+    document.getElementById('filter-type').value = '';
+    updateGuideTitle();
+    loadBeers();
+  }
+
+  // Viser navnet på guiden under logoen
+  function updateGuideTitle() {
+    const g = guides.find(g => g.id === currentGuideId);
+    document.getElementById('guide-title').textContent = g ? g.display_name + 's ølguide' : 'Fasit ølguide';
+  }
+
   /* Henter øl fra Supabase
   asynch betyr at funksjonen kan vente på svar fra databasen uten å fryse siden
   */
   async function loadBeers() {
-    // Henter alle rader fra tabellen "beers", sortert etter når de ble lagt til (nyeste først)
-    const { data, error } = await db.from('beers').select('*').order('created_at', { ascending: false });
+    // Henter ølene i valgt guide fra tabellen "beers", sortert etter når de ble lagt til (nyeste først)
+    let query = db.from('beers').select('*').order('created_at', { ascending: false });
+    if (currentGuideId) query = query.eq('user_id', currentGuideId);
+    const { data, error } = await query;
     
     // Hvis noe gikk galt, skriv feilmelding til konsollen og stopp
     if (error) { console.error(error); return; }
@@ -285,6 +349,17 @@
     else if (sort === 'score-asc') filtered.sort((a,b) => a.score - b.score);
     else if (sort === 'name-asc') filtered.sort((a,b) => a.name.localeCompare(b.name));
     else if (sort === 'newest') filtered.sort((a,b) => new Date(b.created_at) - new Date(a.created_at));
+    // Sist smakt først; øl uten smakstidspunkt havner nederst
+    else if (sort === 'tasted-desc') filtered.sort((a,b) => (b.tasted_at ? new Date(b.tasted_at) : 0) - (a.tasted_at ? new Date(a.tasted_at) : 0));
+
+    // Oppdater telleren. Viser totalt antall, eller "X av Y" når søk eller filter er i bruk
+    const count = document.getElementById('beer-count');
+    const total = allBeers.length;
+    if (filtered.length === total) {
+      count.innerHTML = `<strong>${total}</strong> øl ratet`;
+    } else {
+      count.innerHTML = `Viser <strong>${filtered.length}</strong> av <strong>${total}</strong> ratede øl`;
+    }
 
     const grid = document.getElementById('beer-grid');
 
@@ -315,6 +390,13 @@
     `).join('');
   }
 
+  // Formaterer smakstidspunkt pent, f.eks. "21. des. 2026 kl. 10:15"
+  function formatTasted(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString('nb-NO', { day: 'numeric', month: 'short', year: 'numeric' }) +
+      ' kl. ' + d.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });
+  }
+
   // Åpner popupen med detaljert om en øl
 
   function openModal(b) {
@@ -328,6 +410,9 @@
     // Bygg info "tags" for bryggeri, type, ABV og land, og sett dem inn i popupen
     const tags = [b.brewery, b.type, b.abv ? b.abv + ' %' : null, b.country].filter(Boolean);
     document.getElementById('modal-tags').innerHTML = tags.map(t => `<span class="tag">${t}</span>`).join('');
+
+    // Vis når ølen ble smakt, f.eks. "🕒 Smakt 21. des. 2026 kl. 10:15"
+    document.getElementById('modal-tasted').textContent = b.tasted_at ? '🕒 Smakt ' + formatTasted(b.tasted_at) : '';
     
     // Gjør popupen synlig ved å legge til klassen "open" som i CSS gjør at den vises
     document.getElementById('modal').classList.add('open');
@@ -353,8 +438,8 @@
     if (e.target === document.getElementById('modal')) closeModal();
   });
 
-  // Start siden: hent øl fra Supabase og tegn dem på siden
-  loadBeers();
+  // Start siden: hent ølguidene og ølene fra Supabase og tegn dem på siden
+  loadGuides();
 </script>
 </body>
 </html>
