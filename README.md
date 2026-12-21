@@ -1,12 +1,12 @@
 # 🍺 Ølrating
 
-**Fasit ølguide** – en enkel nettside for å samle, rangere og anmelde øl.
+**Fasit ølguide** – en enkel nettside for å rangere og anmelde øl.
 
 Siden ligger ute på **[olrating.no](https://olrating.no)**.
 
-## Hva er Ølrating?
+## Ølrating?
 
-Ølrating er en personlig ølguide der hver øl får en score fra 1 til 10, en kort anmeldelse og et bilde. Besøkende kan bla gjennom alle øl, søke og sortere, mens administratoren legger til og redigerer øl via en egen admin-side.
+Ølrating er en personlig ølguide der hver øl får en score fra 1 til 10, en kort anmeldelse og et bilde. Besøkende kan bla gjennom alle øl, søke og sortere, mens admin kan legge til og redigerer øl via en egen admin-side.
 
 ## Funksjoner
 
