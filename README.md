@@ -6,7 +6,7 @@ Siden ligger ute på **[olrating.no](https://olrating.no)**.
 
 ## Ølrating?
 
-Ølrating er en personlig ølguide der hver øl får en score fra 1 til 10, en kort anmeldelse og et bilde. Besøkende kan bla gjennom alle øl, søke og sortere, og hvem som helst kan opprette en bruker og lage sin egen ølguide via admin-siden.
+Ølrating er en personlig ølguide der hver øl får en score fra 1 til 10, en kort anmeldelse og et bilde. Besøkende kan bla gjennom alle øl, søke og sortere, og hvem som helst kan opprette en bruker og lage sin egen ølguide på «Rediger guide»-siden.
 
 ## Funksjoner
 
@@ -20,7 +20,7 @@ Siden ligger ute på **[olrating.no](https://olrating.no)**.
 - Klikk på bildet for å se det i fullskjerm
 - Tilpasset både mobil og PC
 
-### Admin-siden (`admin.html`)
+### «Rediger guide» (`admin.html`)
 - Innlogging med e-post og passord
 - **Opprett bruker** direkte på nettsiden, med eget navn på ølguiden (lenke fra forsiden: `admin.html?mode=signup`)
 - Legg til ny øl med navn, bryggeri, type, ABV, land, score (slider) og anmeldelse
@@ -45,7 +45,7 @@ Supabase-biblioteket lastes inn via CDN (`@supabase/supabase-js@2`), så det tre
 ```
 olrating/
 ├── index.html   # Forsiden: viser, søker i og sorterer øl
-├── admin.html   # Admin-siden: innlogging, legg til, rediger og slett øl
+├── admin.html   # «Rediger guide»: innlogging, legg til, rediger og slett øl
 ├── CNAME        # Eget domene for GitHub Pages (olrating.no)
 └── README.md
 ```
@@ -91,7 +91,7 @@ Planlagte forbedringer følges opp i [Issues](https://github.com/snorrebjortuft/
 
 - Kommentarfelt
 - Tidspunkt for smaking
-- Søk i admin-siden
+- Søk på «Rediger guide»-siden
 - Visning av antall øl
 - Støtte for flere brukere
 

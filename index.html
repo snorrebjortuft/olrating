@@ -43,7 +43,7 @@
       padding: 1.5rem 2rem;
       display: flex; /* Setter innholdet side om side */
       align-items: center; /* Sentrerer vertikalt */
-      justify-content: space-between; /* Logo til venstre, Admin knappen til høyre */
+      justify-content: space-between; /* Logo til venstre, knappene til høyre */
       border-bottom: 2px solid var(--gold);
     }
 
@@ -258,7 +258,7 @@
 <!-- Headeren med logo og navigasjon -->
 <header>
   <h1><a href="index.html" style="color: inherit; text-decoration: none">🍺 Ølrating</a><span id="guide-title">Alle ølguider</span></h1>
-  <!-- Navigasjon: logg inn eller opprett bruker. Byttes til «Min guide» og «Admin» når man er innlogget -->
+  <!-- Navigasjon: logg inn eller opprett bruker. Byttes til «Min guide» og «Rediger guide» når man er innlogget -->
   <nav id="auth-nav">
     <a href="admin.html">Logg inn</a>
     <a href="admin.html?mode=signup" class="nav-primary">Opprett bruker</a>
@@ -296,7 +296,7 @@
 
   <!-- Én ølguide. Vises når lenken har ?guide=<bruker-id> -->
   <div id="guide-view" hidden>
-  <!-- «Om meg»: tekst brukeren skriver selv i admin. Skjult til teksten er hentet -->
+  <!-- «Om meg»: tekst brukeren skriver selv på «Rediger guide». Skjult til teksten er hentet -->
   <section class="about" id="about" hidden>
     <h2 id="about-title">Om meg</h2>
     <p id="about-text"></p>
@@ -420,14 +420,14 @@
   const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
   /* Tegner knappene i headeren.
-  Inne i en guide vises «← Alle guider». Innlogget: «Min guide» og «Admin», ellers logg inn / opprett bruker.
+  Inne i en guide vises «← Alle guider». Innlogget: «Min guide» og «Rediger guide», ellers logg inn / opprett bruker.
   */
   async function renderNav(inGuide) {
     const { data: { session } } = await db.auth.getSession();
     let html = inGuide ? '<a href="index.html">← Alle guider</a>' : '';
     if (session) {
       html += `<a href="index.html?guide=${encodeURIComponent(session.user.id)}" class="nav-primary">Min guide</a>`;
-      html += '<a href="admin.html">Admin</a>';
+      html += '<a href="admin.html">Rediger guide</a>';
     } else {
       html += '<a href="admin.html">Logg inn</a>';
       html += '<a href="admin.html?mode=signup" class="nav-primary">Opprett bruker</a>';
