@@ -184,7 +184,8 @@
 <header>
   <h1>🍺 Ølrating<span>Min ølguide</span></h1>
   <div class="header-nav">
-    <a href="index.html">← Se ratinglisten</a>
+    <!-- Går til alle guidene når man er utlogget, og til egen guide når man er innlogget -->
+    <a href="index.html" id="my-guide-link">← Alle guider</a>
     <!-- Logg ut knappen er skjult og vises først etter innlogging -->
     <button id="logout-btn" onclick="logout()">Logg ut</button>
   </div>
@@ -497,6 +498,9 @@
     document.getElementById('admin-panel').style.display = 'none';
     document.getElementById('login-screen').style.display = 'flex';
     document.getElementById('logout-btn').style.display = 'none';
+    const myGuide = document.getElementById('my-guide-link');
+    myGuide.href = 'index.html';
+    myGuide.textContent = '← Alle guider';
     document.getElementById('login-email').value = '';
     document.getElementById('login-password').value = '';
   }
@@ -507,6 +511,9 @@
     document.getElementById('login-screen').style.display = 'none';
     document.getElementById('admin-panel').style.display = 'block';
     document.getElementById('logout-btn').style.display = 'inline-block';
+    const myGuide = document.getElementById('my-guide-link');
+    myGuide.href = `index.html?guide=${currentUser.id}`;
+    myGuide.textContent = 'Se min guide';
     loadProfile(); // Hent navnet på ølguiden
     loadList(); // Hent og vis øllisten
   }

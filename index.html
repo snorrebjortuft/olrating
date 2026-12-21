@@ -222,15 +222,43 @@
     .score-dist-labels span { flex: 1; text-align: center; }
 
     /* På mobil: header elementene stable seg vetikalt */
-    @media (max-width: 600px) { header { flex-direction: column; gap: 1rem; text-align: center; } }
+    /* Forsiden: oversikt over alle ølguidene */
+    .overview[hidden], #guide-view[hidden] { display: none; }
+    .overview-intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 2rem; flex-wrap: wrap; margin-bottom: 2rem; }
+    .overview-intro h2 { font-family: 'Playfair Display', serif; font-size: 2.6rem; line-height: 1.15; color: var(--dark); margin-bottom: 0.75rem; }
+    .overview-intro p { font-size: 1.05rem; line-height: 1.6; color: var(--text-muted); max-width: 600px; }
+    .overview-stats { display: flex; gap: 0.75rem; }
+    .overview-stats .fact-tile { min-width: 110px; }
+    .overview-controls input { flex: 1 1 320px; }
+    /* Rutenett med ett kort per guide */
+    #guide-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.5rem; }
+    .guide-card { display: flex; flex-direction: column; background: white; border: 1px solid var(--border-solid); border-radius: var(--radius); overflow: hidden; text-decoration: none; color: var(--text); transition: transform 0.2s, box-shadow 0.2s; }
+    .guide-card:hover { transform: translateY(-3px); box-shadow: 0 10px 28px rgba(26,18,8,0.12); }
+    /* Guider uten øl vises litt dempet */
+    .guide-card.no-beers { opacity: 0.75; }
+    .guide-card-head { background: var(--cream2); padding: 1.25rem 1.25rem 1rem; display: flex; align-items: center; gap: 0.875rem; }
+    .guide-avatar { width: 52px; height: 52px; flex: none; border-radius: 50%; background: var(--dark); color: var(--gold); display: flex; align-items: center; justify-content: center; font-family: 'Playfair Display', serif; font-weight: 700; font-size: 1.25rem; }
+    .guide-card-title { flex: 1; min-width: 0; }
+    .guide-card-name { font-family: 'Playfair Display', serif; font-weight: 700; font-size: 1.25rem; line-height: 1.25; color: var(--dark); overflow-wrap: anywhere; }
+    .guide-card-sub { font-size: 0.85rem; color: var(--text-muted); }
+    .guide-card-body { padding: 1rem 1.25rem 1.25rem; display: flex; flex-direction: column; gap: 0.875rem; flex: 1; }
+    /* «Om meg» kuttes etter to linjer */
+    .guide-card-bio { font-size: 0.9rem; line-height: 1.55; color: var(--text-muted); min-height: 2.8em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+    .guide-card-foot { margin-top: auto; padding-top: 0.75rem; border-top: 1px solid var(--cream2); display: flex; justify-content: space-between; gap: 1rem; font-size: 0.85rem; color: var(--text-muted); }
+    .guide-card-foot strong { color: var(--mid); font-weight: 600; white-space: nowrap; }
+
+    @media (max-width: 600px) {
+      header { flex-direction: column; gap: 1rem; text-align: center; }
+      .overview-intro h2 { font-size: 2rem; }
+    }
   </style>
 </head>
 <body>
 
 <!-- Headeren med logo og navigasjon -->
 <header>
-  <h1>🍺 Ølrating<span id="guide-title">Fasit ølguide</span></h1>
-  <!-- Navigasjon: logg inn eller opprett bruker. Byttes til "Min ølguide" når man er innlogget -->
+  <h1><a href="index.html" style="color: inherit; text-decoration: none">🍺 Ølrating</a><span id="guide-title">Alle ølguider</span></h1>
+  <!-- Navigasjon: logg inn eller opprett bruker. Byttes til «Min guide» og «Admin» når man er innlogget -->
   <nav id="auth-nav">
     <a href="admin.html">Logg inn</a>
     <a href="admin.html?mode=signup" class="nav-primary">Opprett bruker</a>
@@ -239,6 +267,35 @@
 
 <!-- Hovedinnholdet med søk, filter og grid av øl -->
 <main>
+  <!-- Forsiden: oversikt over alle ølguidene. Vises når lenken ikke har ?guide= -->
+  <section class="overview" id="overview" hidden>
+    <div class="overview-intro">
+      <div>
+        <h2>Finn en ølguide</h2>
+        <p>Her er ølguidene til alle som rater på Ølrating. Søk etter en person eller guide, og klikk på et kort for å se ølene og vurderingene.</p>
+      </div>
+      <div class="overview-stats">
+        <div class="fact-tile"><div class="fact-tile-label">Guider</div><div class="fact-tile-value" id="stat-guides">–</div></div>
+        <div class="fact-tile"><div class="fact-tile-label">Øl ratet</div><div class="fact-tile-value" id="stat-beers">–</div></div>
+      </div>
+    </div>
+
+    <div class="controls overview-controls">
+      <input type="search" id="guide-search" placeholder="Søk etter guide eller person …" aria-label="Søk etter guide eller person" oninput="renderGuideGrid()" />
+      <select id="guide-sort" aria-label="Sorter guidene" onchange="renderGuideGrid()">
+        <option value="beers">Flest øl</option>
+        <option value="avg">Høyest snitt</option>
+        <option value="updated">Sist oppdatert</option>
+        <option value="name">Navn (A–Å)</option>
+      </select>
+    </div>
+
+    <div class="beer-count" id="guide-count"></div>
+    <div id="guide-grid"><div class="loading"><span class="loading-spinner">🍺</span>Laster guider...</div></div>
+  </section>
+
+  <!-- Én ølguide. Vises når lenken har ?guide=<bruker-id> -->
+  <div id="guide-view" hidden>
   <!-- «Om meg»: tekst brukeren skriver selv i admin. Skjult til teksten er hentet -->
   <section class="about" id="about" hidden>
     <h2 id="about-title">Om meg</h2>
@@ -282,6 +339,7 @@
 
   <!-- Kortene med øl havner her. Starter med en laste melding -->
   <div id="beer-grid"><div class="loading"><span class="loading-spinner">🍺</span>Laster øl...</div></div>
+  </div>
 </main>
 
 
@@ -361,11 +419,21 @@
   const { createClient } = supabase;
   const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-  // Er man allerede innlogget, vises en lenke til egen ølguide i stedet for logg inn / opprett bruker
-  db.auth.getSession().then(({ data: { session } }) => {
-    if (!session) return;
-    document.getElementById('auth-nav').innerHTML = '<a href="admin.html" class="nav-primary">Min ølguide</a>';
-  });
+  /* Tegner knappene i headeren.
+  Inne i en guide vises «← Alle guider». Innlogget: «Min guide» og «Admin», ellers logg inn / opprett bruker.
+  */
+  async function renderNav(inGuide) {
+    const { data: { session } } = await db.auth.getSession();
+    let html = inGuide ? '<a href="index.html">← Alle guider</a>' : '';
+    if (session) {
+      html += `<a href="index.html?guide=${encodeURIComponent(session.user.id)}" class="nav-primary">Min guide</a>`;
+      html += '<a href="admin.html">Admin</a>';
+    } else {
+      html += '<a href="admin.html">Logg inn</a>';
+      html += '<a href="admin.html?mode=signup" class="nav-primary">Opprett bruker</a>';
+    }
+    document.getElementById('auth-nav').innerHTML = html;
+  }
 
   // Lagrer alle øl i minnet så vi slipper å hente dem fra databasen hver gang brukeren søker
   let allBeers = [];
@@ -414,8 +482,15 @@
     if (error) console.error(error);
     guides = data || [];
 
+    // Uten en gyldig guide i lenken vises forsiden med alle guidene
     const fromUrl = new URLSearchParams(location.search).get('guide');
-    currentGuideId = guides.some(g => g.id === fromUrl) ? fromUrl : (guides[0] ? guides[0].id : null);
+    if (!guides.some(g => g.id === fromUrl)) {
+      showOverview(error);
+      return;
+    }
+    currentGuideId = fromUrl;
+    document.getElementById('guide-view').hidden = false;
+    renderNav(true);
 
     const sel = document.getElementById('guide');
     sel.innerHTML = '';
@@ -991,7 +1066,108 @@
     if (e.target === document.getElementById('modal')) closeModal();
   });
 
-  // Start siden: hent ølguidene og ølene fra Supabase og tegn dem på siden
+  /* ---------- Forsiden: oversikt over alle ølguidene ---------- */
+
+  // Nøkkeltall per guide: antall øl, snittscore og når siste øl ble lagt til
+  let guideStats = [];
+
+  async function showOverview(profileError) {
+    document.getElementById('overview').hidden = false;
+    document.getElementById('guide-title').textContent = 'Alle ølguider';
+    renderNav(false);
+
+    const grid = document.getElementById('guide-grid');
+    if (profileError) {
+      grid.innerHTML = `<div class="empty"><div class="empty-icon">🍺</div><h3>Kunne ikke hente guidene</h3><p>Prøv å laste siden på nytt.</p></div>`;
+      return;
+    }
+
+    // Henter bare feltene vi trenger fra alle øl, og grupperer dem per guide
+    const { data, error } = await db.from('beers').select('user_id, score, created_at');
+    if (error) console.error(error);
+    const byUser = {};
+    (data || []).forEach(b => { (byUser[b.user_id] ||= []).push(b); });
+
+    guideStats = guides.map(g => {
+      const beers = byUser[g.id] || [];
+      const scores = beers.map(b => Number(b.score)).filter(n => !isNaN(n));
+      const avg = scores.length ? scores.reduce((a, n) => a + n, 0) / scores.length : null;
+      const updated = beers.reduce((max, b) => (b.created_at && b.created_at > max ? b.created_at : max), '');
+      return { ...g, count: beers.length, avg, updated };
+    });
+
+    document.getElementById('stat-guides').textContent = guideStats.length;
+    document.getElementById('stat-beers').textContent = guideStats.reduce((a, g) => a + g.count, 0);
+    renderGuideGrid();
+  }
+
+  // Forbokstavene i navnet, f.eks. «Kari Nordmann» blir «KN»
+  function initials(name) {
+    const parts = String(name || '?').trim().split(/\s+/).filter(Boolean);
+    return ((parts[0] || '?')[0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+  }
+
+  // Dato som «18. des.», med årstall hvis det ikke er i år
+  function shortDate(iso) {
+    const d = new Date(iso);
+    const opts = { day: 'numeric', month: 'short' };
+    if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
+    return d.toLocaleDateString('nb-NO', opts);
+  }
+
+  // Tegner guidekortene ut fra søk og sortering
+  function renderGuideGrid() {
+    const search = document.getElementById('guide-search').value.trim().toLowerCase();
+    const sort = document.getElementById('guide-sort').value;
+
+    const list = guideStats.filter(g => !search ||
+      (g.display_name || '').toLowerCase().includes(search) || (g.bio || '').toLowerCase().includes(search));
+
+    list.sort((a, b) => {
+      // Guider uten øl havner alltid nederst
+      if (!a.count !== !b.count) return a.count ? -1 : 1;
+      if (sort === 'avg') return (b.avg ?? -1) - (a.avg ?? -1);
+      if (sort === 'updated') return (b.updated || '').localeCompare(a.updated || '');
+      if (sort === 'name') return (a.display_name || '').localeCompare(b.display_name || '', 'nb');
+      return b.count - a.count;
+    });
+
+    const total = guideStats.length;
+    document.getElementById('guide-count').innerHTML = list.length === total
+      ? `Viser <strong>${total}</strong> ${total === 1 ? 'guide' : 'guider'}`
+      : `Viser <strong>${list.length}</strong> av <strong>${total}</strong> guider`;
+
+    const grid = document.getElementById('guide-grid');
+    if (list.length === 0) {
+      grid.innerHTML = `<div class="empty"><div class="empty-icon">🍺</div><h3>Ingen guider funnet</h3><p>Prøv et annet søk.</p></div>`;
+      return;
+    }
+
+    grid.innerHTML = list.map(g => {
+      const name = escapeHtml(g.display_name);
+      const bio = g.bio ? escapeHtml(g.bio.trim()) : '';
+      return `
+      <a class="guide-card${g.count ? '' : ' no-beers'}" href="index.html?guide=${encodeURIComponent(g.id)}">
+        <div class="guide-card-head">
+          <div class="guide-avatar" aria-hidden="true">${escapeHtml(initials(g.display_name))}</div>
+          <div class="guide-card-title">
+            <div class="guide-card-name">${name}s ølguide</div>
+            <div class="guide-card-sub">${g.count ? `${g.count} øl` : 'Ingen øl ennå'}</div>
+          </div>
+          ${g.avg !== null ? `<span class="score-badge" title="Snittscore">${fmt(g.avg)}</span>` : ''}
+        </div>
+        <div class="guide-card-body">
+          <p class="guide-card-bio">${bio}</p>
+          <div class="guide-card-foot">
+            <span>${g.updated ? 'Oppdatert ' + shortDate(g.updated) : 'Ny guide'}</span>
+            <strong>Åpne →</strong>
+          </div>
+        </div>
+      </a>`;
+    }).join('');
+  }
+
+  // Start siden: hent ølguidene fra Supabase og vis enten forsiden eller én guide
   loadGuides();
 </script>
 </body>
