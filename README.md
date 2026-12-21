@@ -6,7 +6,7 @@ Siden ligger ute på **[olrating.no](https://olrating.no)**.
 
 ## Ølrating?
 
-Ølrating er en personlig ølguide der hver øl får en score fra 1 til 10, en kort anmeldelse og et bilde. Besøkende kan bla gjennom alle øl, søke og sortere, mens admin kan legge til og redigerer øl via en egen admin-side.
+Ølrating er en personlig ølguide der hver øl får en score fra 1 til 10, en kort anmeldelse og et bilde. Besøkende kan bla gjennom alle øl, søke og sortere, og hvem som helst kan opprette en bruker og lage sin egen ølguide via admin-siden.
 
 ## Funksjoner
 
@@ -22,6 +22,7 @@ Siden ligger ute på **[olrating.no](https://olrating.no)**.
 
 ### Admin-siden (`admin.html`)
 - Innlogging med e-post og passord
+- **Opprett bruker** direkte på nettsiden, med eget navn på ølguiden (lenke fra forsiden: `admin.html?mode=signup`)
 - Legg til ny øl med navn, bryggeri, type, ABV, land, score (slider) og anmeldelse
 - Last opp bilde direkte fra PC-en
 - Rediger eller slett eksisterende øl (bildet slettes også fra lagringen)

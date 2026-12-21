@@ -54,6 +54,10 @@
     /* Navigasjonslenken til admin siden */
     nav a { color: var(--gold-light); text-decoration: none; font-size: 0.85rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; padding: 0.5rem 1rem; border: 1px solid var(--border); border-radius: 6px; transition: all 0.2s; }
     nav a:hover { background: rgba(201,168,76,0.15); color: var(--gold); }
+    nav { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center; }
+    /* Den fremhevede knappen for å opprette bruker */
+    nav a.nav-primary { background: var(--gold); color: var(--dark); border-color: var(--gold); }
+    nav a.nav-primary:hover { background: var(--gold-light); color: var(--dark); }
 
     /* Hovedinnholdet på siden 
     Begrenser bredden og sentrerer innholdet på siden.
@@ -191,8 +195,11 @@
 <!-- Headeren med logo og navigasjon -->
 <header>
   <h1>🍺 Ølrating<span id="guide-title">Fasit ølguide</span></h1>
-  <!-- Navigasjonslenke til admin siden hvor man kan legge til og redigere øl i databasen -->
-  <nav><a href="admin.html">Admin</a></nav>
+  <!-- Navigasjon: logg inn eller opprett bruker. Byttes til "Min ølguide" når man er innlogget -->
+  <nav id="auth-nav">
+    <a href="admin.html">Logg inn</a>
+    <a href="admin.html?mode=signup" class="nav-primary">Opprett bruker</a>
+  </nav>
 </header>
 
 <!-- Hovedinnholdet med søk, filter og grid av øl -->
@@ -302,6 +309,12 @@
   // Henter creationClient funksjonen fra Supabase biblioteket og oppretter en forbindelse.
   const { createClient } = supabase;
   const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  // Er man allerede innlogget, vises en lenke til egen ølguide i stedet for logg inn / opprett bruker
+  db.auth.getSession().then(({ data: { session } }) => {
+    if (!session) return;
+    document.getElementById('auth-nav').innerHTML = '<a href="admin.html" class="nav-primary">Min ølguide</a>';
+  });
 
   // Lagrer alle øl i minnet så vi slipper å hente dem fra databasen hver gang brukeren søker
   let allBeers = [];
