@@ -70,6 +70,10 @@
     .controls input:focus, .controls select:focus { border-color: var(--gold); }
 
 
+    /* Telleren som viser hvor mange øl som er ratet */
+    .beer-count { font-size: 0.9rem; color: var(--text-muted); margin: -1rem 0 1.5rem; }
+    .beer-count strong { color: var(--mid); font-weight: 500; }
+
     /* Grid som viser alle ølene 
     auto fill betyr at antall kolonner tilpasses skjermbredden automatisk
     */ 
@@ -170,6 +174,9 @@
       <option value="">Alle typer</option>
     </select>
   </div>
+
+  <!-- Viser hvor mange øl som er ratet. Fylles inn av JavaScript når ølene er lastet -->
+  <div class="beer-count" id="beer-count"></div>
 
   <!-- Kortene med øl havner her. Starter med en laste melding -->
   <div id="beer-grid"><div class="loading"><span class="loading-spinner">🍺</span>Laster øl...</div></div>
@@ -285,6 +292,15 @@
     else if (sort === 'score-asc') filtered.sort((a,b) => a.score - b.score);
     else if (sort === 'name-asc') filtered.sort((a,b) => a.name.localeCompare(b.name));
     else if (sort === 'newest') filtered.sort((a,b) => new Date(b.created_at) - new Date(a.created_at));
+
+    // Oppdater telleren. Viser totalt antall, eller "X av Y" når søk eller filter er i bruk
+    const count = document.getElementById('beer-count');
+    const total = allBeers.length;
+    if (filtered.length === total) {
+      count.innerHTML = `<strong>${total}</strong> øl ratet`;
+    } else {
+      count.innerHTML = `Viser <strong>${filtered.length}</strong> av <strong>${total}</strong> ratede øl`;
+    }
 
     const grid = document.getElementById('beer-grid');
 
