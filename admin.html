@@ -54,6 +54,15 @@
     .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
     /* Feilmelding for innlogging */
     .login-error { color: var(--danger); font-size: 0.85rem; margin-top: 0.75rem; display: none; }
+    /* Faner for å bytte mellom "Logg inn" og "Opprett bruker" */
+    .auth-tabs { display: flex; gap: 0.25rem; background: var(--cream2); border-radius: 8px; padding: 0.25rem; margin-bottom: 1.5rem; }
+    .auth-tabs button { flex: 1; padding: 0.55rem; border: none; border-radius: 6px; background: transparent; font-family: 'DM Sans', sans-serif; font-size: 0.9rem; font-weight: 500; color: var(--text-muted); cursor: pointer; }
+    .auth-tabs button.active { background: white; color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .auth-form { display: none; }
+    .auth-form.active { display: block; }
+    .auth-switch { font-size: 0.85rem; color: var(--text-muted); margin-top: 1rem; }
+    .auth-switch a { color: var(--gold-dark); cursor: pointer; text-decoration: underline; }
+    .auth-info { color: #2e7d32; background: #eef7ee; border-radius: 8px; padding: 0.75rem; font-size: 0.9rem; margin-top: 0.75rem; display: none; text-align: left; }
 
     /* Adminpanel, skjult til man er logget inn */
     #admin-panel { display: none; }
@@ -166,7 +175,7 @@
 
 <!-- Header -->
 <header>
-  <h1>🍺 Ølrating<span>Admin</span></h1>
+  <h1>🍺 Ølrating<span>Min ølguide</span></h1>
   <div class="header-nav">
     <a href="index.html">← Se ratinglisten</a>
     <!-- Logg ut knappen er skjult og vises først etter innlogging -->
@@ -178,15 +187,38 @@
   <!--Innloggingsskjerm, vises til bruker logger inn -->
   <div id="login-screen">
     <div class="login-box">
-      <div style="font-size:3rem;margin-bottom:1rem;">🔒</div>
-      <h2>Admin-innlogging</h2>
-      <!-- Enter tasten starter innlogging-->
-      <p>Logg inn med e-post og passord.</p>
-      <input type="email" id="login-email" placeholder="E-post" onkeydown="if(event.key==='Enter')tryLogin()" />
-      <input type="password" id="login-password" placeholder="Passord" onkeydown="if(event.key==='Enter')tryLogin()" />
-      <button class="btn-primary" id="login-btn" onclick="tryLogin()">Logg inn</button>
-      <!-- Feilmelding skjult som standard-->
-      <div class="login-error" id="login-error">Feil e-post eller passord.</div>
+      <div style="font-size:3rem;margin-bottom:1rem;">🍺</div>
+      <!-- Faner: logg inn med eksisterende bruker, eller opprett en ny -->
+      <div class="auth-tabs">
+        <button id="tab-login" class="active" onclick="showAuthMode('login')">Logg inn</button>
+        <button id="tab-signup" onclick="showAuthMode('signup')">Opprett bruker</button>
+      </div>
+
+      <!-- Innlogging. Enter-tasten starter innlogging -->
+      <div class="auth-form active" id="login-form">
+        <h2>Logg inn</h2>
+        <p>Logg inn for å legge til og redigere øl i din ølguide.</p>
+        <input type="email" id="login-email" placeholder="E-post" autocomplete="email" onkeydown="if(event.key==='Enter')tryLogin()" />
+        <input type="password" id="login-password" placeholder="Passord" autocomplete="current-password" onkeydown="if(event.key==='Enter')tryLogin()" />
+        <button class="btn-primary" id="login-btn" onclick="tryLogin()">Logg inn</button>
+        <!-- Feilmelding skjult som standard-->
+        <div class="login-error" id="login-error">Feil e-post eller passord.</div>
+        <div class="auth-switch">Har du ikke bruker? <a onclick="showAuthMode('signup')">Opprett en her</a></div>
+      </div>
+
+      <!-- Registrering av ny bruker med eget navn på ølguiden -->
+      <div class="auth-form" id="signup-form">
+        <h2>Opprett bruker</h2>
+        <p>Lag din egen ølguide. Navnet vises på forsiden.</p>
+        <input type="text" id="signup-name" placeholder="Navn på ølguiden, f.eks. Snorre" autocomplete="nickname" maxlength="40" />
+        <input type="email" id="signup-email" placeholder="E-post" autocomplete="email" />
+        <input type="password" id="signup-password" placeholder="Passord (minst 6 tegn)" autocomplete="new-password" />
+        <input type="password" id="signup-password2" placeholder="Gjenta passord" autocomplete="new-password" onkeydown="if(event.key==='Enter')trySignup()" />
+        <button class="btn-primary" id="signup-btn" onclick="trySignup()">Opprett bruker</button>
+        <div class="login-error" id="signup-error"></div>
+        <div class="auth-info" id="signup-info"></div>
+        <div class="auth-switch">Har du allerede bruker? <a onclick="showAuthMode('login')">Logg inn</a></div>
+      </div>
     </div>
   </div>
 
@@ -331,8 +363,82 @@
   i nettleseren, så man slipper å logge inn på nytt etter sideopplasting.
   */
   async function init() {
+    // admin.html?mode=signup åpner registreringen direkte (lenken "Opprett bruker" på forsiden)
+    if (new URLSearchParams(location.search).get('mode') === 'signup') showAuthMode('signup');
     const { data: { session } } = await db.auth.getSession();
     if (session) showAdmin(session.user);
+  }
+
+  // Bytter mellom innlogging og registrering
+  function showAuthMode(mode) {
+    const signup = mode === 'signup';
+    document.getElementById('login-form').classList.toggle('active', !signup);
+    document.getElementById('signup-form').classList.toggle('active', signup);
+    document.getElementById('tab-login').classList.toggle('active', !signup);
+    document.getElementById('tab-signup').classList.toggle('active', signup);
+    document.getElementById(signup ? 'signup-name' : 'login-email').focus();
+  }
+
+  // Oppretter ny bruker i Supabase Auth, med navnet på ølguiden lagret på brukeren
+  async function trySignup() {
+    const name = document.getElementById('signup-name').value.trim();
+    const email = document.getElementById('signup-email').value.trim();
+    const password = document.getElementById('signup-password').value;
+    const password2 = document.getElementById('signup-password2').value;
+    const btn = document.getElementById('signup-btn');
+    const errEl = document.getElementById('signup-error');
+    const infoEl = document.getElementById('signup-info');
+
+    const showError = (msg) => { errEl.textContent = msg; errEl.style.display = 'block'; };
+    errEl.style.display = 'none';
+    infoEl.style.display = 'none';
+
+    // Enkle sjekker før vi spør Supabase
+    if (!name) return showError('Skriv inn et navn på ølguiden.');
+    if (!email) return showError('Skriv inn e-post.');
+    if (password.length < 6) return showError('Passordet må ha minst 6 tegn.');
+    if (password !== password2) return showError('Passordene er ikke like.');
+
+    btn.disabled = true;
+    btn.textContent = 'Oppretter bruker...';
+
+    // Navnet lagres i brukerens metadata, så profilen kan lages ved første innlogging
+    // selv om brukeren må bekrefte e-posten først.
+    const { data, error } = await db.auth.signUp({
+      email,
+      password,
+      options: {
+        data: { display_name: name },
+        emailRedirectTo: location.origin + location.pathname
+      }
+    });
+
+    btn.disabled = false;
+    btn.textContent = 'Opprett bruker';
+
+    if (error) {
+      const msg = /registered|exists/i.test(error.message)
+        ? 'Det finnes allerede en bruker med denne e-posten. Prøv å logge inn.'
+        : 'Kunne ikke opprette bruker: ' + error.message;
+      return showError(msg);
+    }
+
+    // Supabase gir ingen identities når e-posten allerede er registrert (og e-postbekreftelse er på)
+    if (data.user && data.user.identities && data.user.identities.length === 0) {
+      return showError('Det finnes allerede en bruker med denne e-posten. Prøv å logge inn.');
+    }
+
+    if (data.session) {
+      // E-postbekreftelse er av: brukeren er logget inn med en gang
+      showAdmin(data.user);
+    } else {
+      // E-postbekreftelse er på: brukeren må klikke lenken i e-posten først
+      infoEl.textContent = `Nesten ferdig! Vi har sendt en e-post til ${email}. Klikk på lenken i e-posten for å bekrefte, og logg deretter inn.`;
+      infoEl.style.display = 'block';
+      document.getElementById('signup-password').value = '';
+      document.getElementById('signup-password2').value = '';
+      document.getElementById('login-email').value = email;
+    }
   }
 
   // Innlogging via Supabase Auth
@@ -353,7 +459,14 @@
     btn.disabled = false;
     btn.textContent = 'Logg inn';
 
-    if (error) { errEl.style.display = 'block'; return; } // Feil passord -> vis feilmelding
+    if (error) {
+      // Egen melding hvis brukeren ikke har bekreftet e-posten ennå
+      errEl.textContent = /confirm/i.test(error.message)
+        ? 'E-posten er ikke bekreftet ennå. Sjekk innboksen din.'
+        : 'Feil e-post eller passord.';
+      errEl.style.display = 'block';
+      return;
+    }
     showAdmin(data.user); // Riktig passord -> vis admin panelet
   }
 
@@ -394,8 +507,9 @@
     if (data) {
       document.getElementById('p-name').value = data.display_name;
     } else {
-      // Ny bruker: bruk første del av e-posten som navn til brukeren velger noe annet
-      const name = (currentUser.email || 'Ny bruker').split('@')[0];
+      // Ny bruker: bruk navnet fra registreringen, ellers første del av e-posten
+      const meta = currentUser.user_metadata || {};
+      const name = (meta.display_name || (currentUser.email || 'Ny bruker').split('@')[0]).trim();
       document.getElementById('p-name').value = name;
       await db.from('profiles').insert([{ id: currentUser.id, display_name: name }]);
     }
