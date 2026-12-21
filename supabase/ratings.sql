@@ -32,9 +32,14 @@ create policy "Alle kan legge inn rating"
   to anon, authenticated
   with check (true);
 
--- Bare innlogget admin kan slette (for å fjerne spam eller upassende kommentarer).
+-- Bare eieren av ølet kan slette ratinger på det (for å fjerne spam eller upassende
+-- kommentarer). Krever kolonnen beers.user_id fra supabase/issue-8-flere-brukere.sql.
 drop policy if exists "Admin kan slette ratinger" on public.ratings;
-create policy "Admin kan slette ratinger"
+drop policy if exists "Eier av ølet kan slette ratinger" on public.ratings;
+create policy "Eier av ølet kan slette ratinger"
   on public.ratings for delete
   to authenticated
-  using (true);
+  using (exists (
+    select 1 from public.beers b
+    where b.id = ratings.beer_id and b.user_id = auth.uid()
+  ));

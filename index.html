@@ -186,7 +186,7 @@
 
 <!-- Headeren med logo og navigasjon -->
 <header>
-  <h1>🍺 Ølrating<span>Fasit ølguide</span></h1>
+  <h1>🍺 Ølrating<span id="guide-title">Fasit ølguide</span></h1>
   <!-- Navigasjonslenke til admin siden hvor man kan legge til og redigere øl i databasen -->
   <nav><a href="admin.html">Admin</a></nav>
 </header>
@@ -194,6 +194,9 @@
 <!-- Hovedinnholdet med søk, filter og grid av øl -->
 <main>
   <div class="controls">
+    <!-- Velg hvilken brukers ølguide som skal vises. Fylles med alle brukere fra databasen -->
+    <select id="guide" onchange="changeGuide()"></select>
+
     <!-- Søkefelt kaller renderGrid() hver gang brukeren skriver noe for å oppdatere visningen -->
     <input type="text" id="search" placeholder="Søk på øl, bryggeri eller type..." oninput="renderGrid()" />
     
@@ -235,7 +238,7 @@
       <!-- Min score og publikumsscoren side om side -->
       <div class="score-compare">
         <div class="score-box">
-          <div class="score-box-label">Min rating</div>
+          <div class="score-box-label" id="modal-owner-label">Min rating</div>
           <div class="score-row">
             <span class="score-badge" id="modal-score"></span>
             <span class="stars" id="modal-stars"></span>
@@ -302,8 +305,8 @@
   // Ølet som er åpent i popupen akkurat nå
   let currentBeer = null;
 
-  // Er admin logget inn? Da kan kommentarer slettes direkte fra popupen.
-  let isAdmin = false;
+  // Id-en til innlogget bruker. Eieren av et øl kan slette kommentarer på det direkte fra popupen.
+  let loggedInUserId = null;
 
   // Gjør tekst trygg å sette inn som HTML, slik at besøkende ikke kan legge inn kode i kommentarer
   function escapeHtml(str) {
@@ -326,12 +329,60 @@
     return { avg: sum / list.length, count: list.length };
   }
 
+  // Alle brukere (ølguider) og id-en til guiden som vises nå
+  let guides = [];
+  let currentGuideId = null;
+
+  /* Henter alle ølguider (brukerprofiler) og velger hvilken som skal vises.
+  Guiden kan velges i lenken, f.eks. index.html?guide=<bruker-id>, ellers vises den første.
+  */
+  async function loadGuides() {
+    const { data, error } = await db.from('profiles').select('id, display_name').order('created_at', { ascending: true });
+    // Hvis profiler ikke kan hentes, vises alle øl som før
+    if (error) console.error(error);
+    guides = data || [];
+
+    const fromUrl = new URLSearchParams(location.search).get('guide');
+    currentGuideId = guides.some(g => g.id === fromUrl) ? fromUrl : (guides[0] ? guides[0].id : null);
+
+    const sel = document.getElementById('guide');
+    sel.innerHTML = '';
+    guides.forEach(g => {
+      const o = document.createElement('option');
+      o.value = g.id; o.textContent = g.display_name + 's ølguide';
+      if (g.id === currentGuideId) o.selected = true;
+      sel.appendChild(o);
+    });
+    // Ingen grunn til å vise velgeren hvis det bare finnes én guide
+    sel.style.display = guides.length > 1 ? '' : 'none';
+
+    updateGuideTitle();
+    loadBeers();
+  }
+
+  // Bytter til en annen brukers ølguide og oppdaterer lenken så den kan deles
+  function changeGuide() {
+    currentGuideId = document.getElementById('guide').value;
+    history.replaceState(null, '', '?guide=' + currentGuideId);
+    document.getElementById('filter-type').value = '';
+    updateGuideTitle();
+    loadBeers();
+  }
+
+  // Viser navnet på guiden under logoen
+  function updateGuideTitle() {
+    const g = guides.find(g => g.id === currentGuideId);
+    document.getElementById('guide-title').textContent = g ? g.display_name + 's ølguide' : 'Fasit ølguide';
+  }
+
   /* Henter øl fra Supabase
   asynch betyr at funksjonen kan vente på svar fra databasen uten å fryse siden
   */
   async function loadBeers() {
-    // Henter alle rader fra tabellen "beers", sortert etter når de ble lagt til (nyeste først)
-    const { data, error } = await db.from('beers').select('*').order('created_at', { ascending: false });
+    // Henter ølene i valgt guide fra tabellen "beers", sortert etter når de ble lagt til (nyeste først)
+    let query = db.from('beers').select('*').order('created_at', { ascending: false });
+    if (currentGuideId) query = query.eq('user_id', currentGuideId);
+    const { data, error } = await query;
     
     // Hvis noe gikk galt, skriv feilmelding til konsollen og stopp
     if (error) { console.error(error); return; }
@@ -342,7 +393,7 @@
     // Henter publikumsratingene og sjekker om admin er logget inn
     await loadRatings();
     const { data: { session } } = await db.auth.getSession();
-    isAdmin = !!session;
+    loggedInUserId = session ? session.user.id : null;
 
     /* Fyll type filteret med unike øltyper fra databasen
     new Set() fjerner duplikater, og filter(Boolean) fjerner tomme verdier 
@@ -452,6 +503,8 @@
     document.getElementById('modal-tasted').textContent = b.tasted_at ? '🕒 Smakt ' + formatTasted(b.tasted_at) : '';
 
     // Publikumsrating og kommentarer for dette ølet
+    const owner = guides.find(g => g.id === b.user_id);
+    document.getElementById('modal-owner-label').textContent = owner ? owner.display_name + 's rating' : 'Min rating';
     currentBeer = b;
     document.getElementById('rating-form').reset();
     document.getElementById('rating-name').value = localStorage.getItem('rating-name') || '';
@@ -480,10 +533,15 @@
             <strong>${escapeHtml(r.name)}</strong>
             <span class="rating-item-score">${Number(r.score)}/10</span>
             <span class="rating-date">${new Date(r.created_at).toLocaleDateString('no-NO')}</span>
-            ${isAdmin ? `<button class="rating-delete" title="Slett" onclick="deleteRating(${Number(r.id)})">✕</button>` : ''}
+            ${canModerate() ? `<button class="rating-delete" title="Slett" onclick="deleteRating(${Number(r.id)})">✕</button>` : ''}
           </div>
           ${r.comment ? `<p>${escapeHtml(r.comment)}</p>` : ''}
         </div>`).join('');
+  }
+
+  // Bare den som eier ølet (innlogget) kan slette kommentarer på det
+  function canModerate() {
+    return !!(loggedInUserId && currentBeer && currentBeer.user_id === loggedInUserId);
   }
 
   function setRatingMsg(text, type) {
@@ -523,7 +581,7 @@
 
   // Admin kan slette en kommentar (f.eks. spam)
   async function deleteRating(id) {
-    if (!isAdmin || !currentBeer) return;
+    if (!canModerate()) return;
     const { error } = await db.from('ratings').delete().eq('id', id);
     if (error) { console.error(error); setRatingMsg('Kunne ikke slette ratingen.', 'error'); return; }
     ratingsByBeer[currentBeer.id] = (ratingsByBeer[currentBeer.id] || []).filter(r => r.id !== id);
@@ -551,8 +609,8 @@
     if (e.target === document.getElementById('modal')) closeModal();
   });
 
-  // Start siden: hent øl fra Supabase og tegn dem på siden
-  loadBeers();
+  // Start siden: hent ølguidene og ølene fra Supabase og tegn dem på siden
+  loadGuides();
 </script>
 </body>
 </html>
