@@ -210,6 +210,12 @@
           <input type="text" id="f-country" placeholder="f.eks. Norge" />
         </div>
 
+        <!-- Tidspunkt for når ølen ble smakt. Fylles automatisk med nå-tid for ny øl -->
+        <div class="form-group">
+          <label>Smakt</label>
+          <input type="datetime-local" id="f-tasted" />
+        </div>
+
         <!-- Score slider, kaller updateScore() når man drar den -->
         <div class="form-group">
           <label>Score: <span id="score-display">7</span>/10</label>
@@ -430,6 +436,8 @@
       country: document.getElementById('f-country').value.trim() || null,
       score: parseFloat(document.getElementById('f-score').value),
       review: document.getElementById('f-review').value.trim() || null,
+      // Gjør om lokal tid fra skjemaet til en ISO-tid som Supabase kan lagre
+      tasted_at: document.getElementById('f-tasted').value ? new Date(document.getElementById('f-tasted').value).toISOString() : null,
       image_url: uploadedImageUrl || null, // URL fra Supabase Storage.
     };
 
@@ -475,6 +483,7 @@
     document.getElementById('f-country').value = b.country || '';
     document.getElementById('f-score').value = b.score || 7;
     document.getElementById('f-review').value = b.review || '';
+    document.getElementById('f-tasted').value = b.tasted_at ? toLocalInputValue(new Date(b.tasted_at)) : '';
     updateScore();
 
     // Vis eksisterende bilde hvis det finnes
@@ -510,6 +519,7 @@
       document.getElementById(id).value = '';
     });
     document.getElementById('f-score').value = 7;
+    document.getElementById('f-tasted').value = toLocalInputValue(new Date()); // Standard: smakt nå
     document.getElementById('file-input').value = '';
     updateScore();
 
@@ -521,6 +531,19 @@
     document.getElementById('submit-btn').textContent = 'Legg til øl';
     document.getElementById('cancel-btn').style.display = 'none';
     document.getElementById('form-card').classList.remove('editing');
+  }
+
+  // Gjør om en dato til formatet datetime-local feltet forventer (YYYY-MM-DDTHH:MM) i lokal tid
+  function toLocalInputValue(d) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  // Formaterer smakstidspunkt pent, f.eks. "21. des. 2026 kl. 10:15"
+  function formatTasted(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString('nb-NO', { day: 'numeric', month: 'short', year: 'numeric' }) +
+      ' kl. ' + d.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });
   }
 
   // Fjern bilde fra forhåndsvisning
@@ -579,7 +602,7 @@
         <div class="beer-list-info">
           <div class="beer-list-name">${b.name}</div>
           <!-- Vis bryggeri og type, eller "Ingen info" hvis begge mangler -->
-          <div class="beer-list-meta">${[b.brewery, b.type].filter(Boolean).join(' · ') || 'Ingen info'}</div>
+          <div class="beer-list-meta">${[b.brewery, b.type, b.tasted_at ? 'Smakt ' + formatTasted(b.tasted_at) : null].filter(Boolean).join(' · ') || 'Ingen info'}</div>
         </div>
         <span class="score-pill">${parseFloat(b.score).toFixed(1)}/10</span>
         <button class="btn-edit" onclick='editBeer(${JSON.stringify(b).replace(/'/g, "&#39;")})' title="Rediger">✏️</button>
@@ -611,6 +634,7 @@
   });
 
   // Oppstart
+  document.getElementById('f-tasted').value = toLocalInputValue(new Date()); // Ny øl får nå-tid som standard
   updateScore(); // Sett riktige stjerner for standard score (7)
   init(); // Sjekk om bruker allerede er logget inn
 </script>
