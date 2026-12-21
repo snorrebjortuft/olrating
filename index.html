@@ -186,6 +186,41 @@
     .empty-icon { font-size: 3rem; margin-bottom: 1rem; }
     .empty h3 { font-family: 'Playfair Display', serif; margin-bottom: 0.5rem; }
 
+    /* «Om meg»-boksen øverst på guiden. Skjules hvis brukeren ikke har skrevet noe */
+    .about { background: white; border: 1px solid var(--border-solid); border-left: 4px solid var(--gold); border-radius: var(--radius); padding: 1.25rem 1.5rem; margin-bottom: 2rem; }
+    .about[hidden] { display: none; }
+    .about h2 { font-family: 'Playfair Display', serif; font-size: 1.2rem; margin-bottom: 0.5rem; }
+    .about p { line-height: 1.7; color: var(--text-muted); white-space: pre-wrap; word-break: break-word; }
+
+    /* Fun facts: tall og morsomheter regnet ut fra ølene i guiden */
+    .facts { margin-bottom: 2.5rem; }
+    .facts[hidden] { display: none; }
+    .facts-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    .facts-head h2 { font-family: 'Playfair Display', serif; font-size: 1.4rem; }
+    .facts-toggle { background: none; border: 1px solid var(--border-solid); color: var(--mid); font-family: 'DM Sans', sans-serif; font-size: 0.85rem; padding: 0.4rem 0.9rem; border-radius: 6px; cursor: pointer; }
+    .facts-toggle:hover { background: var(--cream2); }
+    /* Uthevede tall som alltid vises */
+    .facts-highlights { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; }
+    .fact-tile { background: var(--dark); color: var(--gold-light); border-radius: var(--radius); padding: 1rem 1.25rem; }
+    .fact-tile-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(245,233,200,0.65); }
+    .fact-tile-value { font-family: 'Playfair Display', serif; font-size: 1.9rem; color: var(--gold); margin: 0.2rem 0; line-height: 1.2; }
+    .fact-tile-sub { font-size: 0.8rem; color: rgba(245,233,200,0.8); }
+    /* Alle fun facts, gruppert i kategorier */
+    .facts-all { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; margin-top: 1rem; }
+    .facts-all[hidden] { display: none; }
+    .fact-group { background: white; border: 1px solid var(--border-solid); border-radius: var(--radius); padding: 1rem 1.25rem; }
+    .fact-group h3 { font-family: 'Playfair Display', serif; font-size: 1.05rem; margin-bottom: 0.5rem; }
+    .fact-row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.45rem 0; border-bottom: 1px solid var(--cream2); font-size: 0.88rem; }
+    .fact-row:last-child { border-bottom: none; }
+    .fact-row > span:first-child { color: var(--text-muted); flex: 0 0 auto; max-width: 50%; }
+    .fact-row > span:last-child { text-align: right; font-weight: 500; color: var(--text); }
+    .fact-note { font-size: 0.8rem; font-weight: 400; color: var(--mid); font-style: italic; margin-top: 0.15rem; }
+    /* Søylediagram for fordeling av score */
+    .score-dist { display: flex; align-items: flex-end; gap: 4px; height: 80px; margin: 0.75rem 0 0.25rem; }
+    .score-dist div { flex: 1; background: var(--gold); border-radius: 3px 3px 0 0; min-height: 2px; }
+    .score-dist-labels { display: flex; gap: 4px; font-size: 0.7rem; color: var(--text-muted); }
+    .score-dist-labels span { flex: 1; text-align: center; }
+
     /* På mobil: header elementene stable seg vetikalt */
     @media (max-width: 600px) { header { flex-direction: column; gap: 1rem; text-align: center; } }
   </style>
@@ -204,6 +239,22 @@
 
 <!-- Hovedinnholdet med søk, filter og grid av øl -->
 <main>
+  <!-- «Om meg»: tekst brukeren skriver selv i admin. Skjult til teksten er hentet -->
+  <section class="about" id="about" hidden>
+    <h2 id="about-title">Om meg</h2>
+    <p id="about-text"></p>
+  </section>
+
+  <!-- Fun facts regnet ut fra ølene og publikumsratingene i guiden -->
+  <section class="facts" id="facts" hidden>
+    <div class="facts-head">
+      <h2>📊 Fun facts</h2>
+      <button class="facts-toggle" id="facts-toggle" onclick="toggleFacts()">Vis alle fun facts</button>
+    </div>
+    <div class="facts-highlights" id="facts-highlights"></div>
+    <div class="facts-all" id="facts-all" hidden></div>
+  </section>
+
   <div class="controls">
     <!-- Velg hvilken brukers ølguide som skal vises. Fylles med alle brukere fra databasen -->
     <select id="guide" onchange="changeGuide()"></select>
@@ -357,7 +408,8 @@
   Guiden kan velges i lenken, f.eks. index.html?guide=<bruker-id>, ellers vises den første.
   */
   async function loadGuides() {
-    const { data, error } = await db.from('profiles').select('id, display_name').order('created_at', { ascending: true });
+    // select('*') tar med «Om meg»-teksten (bio) når den kolonnen finnes
+    const { data, error } = await db.from('profiles').select('*').order('created_at', { ascending: true });
     // Hvis profiler ikke kan hentes, vises alle øl som før
     if (error) console.error(error);
     guides = data || [];
@@ -393,6 +445,13 @@
   function updateGuideTitle() {
     const g = guides.find(g => g.id === currentGuideId);
     document.getElementById('guide-title').textContent = g ? g.display_name + 's ølguide' : 'Fasit ølguide';
+
+    // «Om meg» vises bare når brukeren har skrevet noe
+    const about = document.getElementById('about');
+    const bio = g && g.bio ? g.bio.trim() : '';
+    document.getElementById('about-title').textContent = 'Om ' + (g ? g.display_name : 'meg');
+    document.getElementById('about-text').textContent = bio;
+    about.hidden = !bio;
   }
 
   /* Henter øl fra Supabase
@@ -429,8 +488,9 @@
       sel.appendChild(o);
     });
 
-    // Tegn kortene på siden
+    // Tegn kortene på siden og regn ut fun facts
     renderGrid();
+    renderFacts();
   }
 
   /* Konverterer tallscore til stjerner
@@ -606,6 +666,7 @@
     setRatingMsg('Takk for ratingen! 🍻', 'ok');
     renderRatings();
     renderGrid();
+    renderFacts();
   });
 
   // Admin kan slette en kommentar (f.eks. spam)
@@ -616,6 +677,298 @@
     ratingsByBeer[currentBeer.id] = (ratingsByBeer[currentBeer.id] || []).filter(r => r.id !== id);
     renderRatings();
     renderGrid();
+    renderFacts();
+  }
+
+  /* ---------- Fun facts ----------
+  Alt regnes ut i nettleseren fra ølene (allBeers) og publikumsratingene (ratingsByBeer)
+  til guiden som vises. Ingen ekstra data lagres i databasen.
+  */
+
+  // En kommentar per streak-lengde (antall uker på rad). Ingen uke har samme kommentar.
+  const STREAK_COMMENTS = [
+    'En god start! 🍺',
+    'To uker på rad, dette kan bli en vane.',
+    'Tre uker. Nå begynner det å ligne på noe.',
+    'Fire uker, en hel måned med øl!',
+    'Fem uker. Bryggeriene har begynt å legge merke til deg.',
+    'Wow, du liker øl! 🍻',
+    'Sju uker. Er dette fortsatt en hobby?',
+    'Åtte uker. Ølglasset ditt kjenner deg bedre enn vennene dine.',
+    'Ni uker. Leveren din har sendt en offisiell klage.',
+    'Ti uker! Tosifret, nå er det seriøst.',
+    'Elleve uker. Har du vurdert å starte bryggeri?',
+    'Tolv uker. Et helt kvartal uten pause!',
+    'Tretten uker. Ulykkestall? Ikke for deg.',
+    'Fjorten uker. Polet sender deg julekort i år.',
+    'Femten uker. Dette er ikke lenger en streak, det er en livsstil.',
+    'Seksten uker. Humle renner i årene dine.',
+    'Sytten uker. Snart kan du søke om ølsommelier-tittel.',
+    'Atten uker. Myndig streak!',
+    'Nitten uker. Bartenderne hilser på deg med navn.',
+    'Tjue uker! Du fortjener en medalje (av kork).',
+    'Tjueen uker. Vi har sluttet å telle. Nei, vent, vi teller fortsatt.',
+    'Tjueto uker. Kjøleskapet ditt har egen øl-hylle nå, ikke sant?',
+    'Tjuetre uker. Imponerende og litt bekymringsfullt.',
+    'Tjuefire uker. Et halvt år med øl hver eneste uke!',
+    'Tjuefem uker. Øl-guiden din er snart tykkere enn telefonkatalogen.',
+    'Tjueseks uker. Du har offisielt mer øl-erfaring enn de fleste vikinger.',
+    'Tjuesju uker. Hvem trenger ferie når man har øl?',
+    'Tjueåtte uker. Nå er du bare å regne som inventar på puben.',
+    'Tjueni uker. Én til, så er det tretti!',
+    'Tretti uker! Legendestatus låst opp. 🏆'
+  ];
+
+  function streakComment(weeks) {
+    if (weeks <= 0) return '';
+    if (weeks <= STREAK_COMMENTS.length) return STREAK_COMMENTS[weeks - 1];
+    // Etter listen tar uketallet med, så kommentaren blir fortsatt unik for hver uke
+    return `${weeks} uker på rad. Vi har gått tom for kommentarer, du har ikke gått tom for øl.`;
+  }
+
+  const MONTHS = ['januar','februar','mars','april','mai','juni','juli','august','september','oktober','november','desember'];
+  const WEEKDAYS = ['søndag','mandag','tirsdag','onsdag','torsdag','fredag','lørdag'];
+
+  // Tidspunktet for når ølet ble smakt, eller når det ble lagt inn hvis smakstidspunkt mangler
+  function beerDate(b) {
+    const d = new Date(b.tasted_at || b.created_at);
+    return isNaN(d) ? null : d;
+  }
+
+  // Dagnummer for mandagen i uka datoen ligger i (lokal tid). Brukes til å finne uker på rad.
+  function weekNumber(d) {
+    const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+    return Math.round(Date.UTC(monday.getFullYear(), monday.getMonth(), monday.getDate()) / 86400000 / 7);
+  }
+
+  const avgOf = list => list.reduce((a, x) => a + x, 0) / list.length;
+  const fmt = (n, digits = 1) => n.toLocaleString('nb-NO', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const pct = (part, whole) => Math.round(part / whole * 100) + ' %';
+  const plural = (n, one, many) => n === 1 ? one : many;
+
+  /* Grupperer øl etter et felt (type, bryggeri, land). Store/små bokstaver og mellomrom
+  ignoreres, så "IPA" og "ipa " havner i samme gruppe. Gir en liste med navn, antall og snittscore.
+  */
+  function groupBy(beers, field) {
+    const groups = {};
+    beers.forEach(b => {
+      const raw = (b[field] || '').trim();
+      if (!raw) return;
+      const key = raw.toLowerCase();
+      (groups[key] ||= { name: raw, scores: [] }).scores.push(Number(b.score));
+    });
+    return Object.values(groups).map(g => ({ name: g.name, count: g.scores.length, avg: avgOf(g.scores) }));
+  }
+
+  // Gruppen med høyest snitt blant dem med minst minCount øl
+  function bestGroup(groups, minCount) {
+    return groups.filter(g => g.count >= minCount).sort((a, b) => b.avg - a.avg || b.count - a.count)[0] || null;
+  }
+
+  // Gruppen med flest øl (ved likt antall vinner den med høyest snitt)
+  function biggestGroup(groups) {
+    return [...groups].sort((a, b) => b.count - a.count || b.avg - a.avg)[0] || null;
+  }
+
+  function isNorwegian(country) {
+    return ['norge', 'norway', 'noreg', 'no', 'nor', '🇳🇴'].includes((country || '').trim().toLowerCase());
+  }
+
+  // Pearson-korrelasjon mellom to tallrekker (-1 til 1)
+  function correlation(xs, ys) {
+    const mx = avgOf(xs), my = avgOf(ys);
+    let num = 0, dx = 0, dy = 0;
+    xs.forEach((x, i) => { num += (x - mx) * (ys[i] - my); dx += (x - mx) ** 2; dy += (ys[i] - my) ** 2; });
+    return dx && dy ? num / Math.sqrt(dx * dy) : 0;
+  }
+
+  /* Gjennomsnittlig klokkeslett. Regnes "rundt klokka" slik at 23:00 og 01:00 gir 00:00, ikke 12:00. */
+  function averageClock(dates) {
+    let x = 0, y = 0;
+    dates.forEach(d => {
+      const angle = (d.getHours() * 60 + d.getMinutes()) / 1440 * 2 * Math.PI;
+      x += Math.cos(angle); y += Math.sin(angle);
+    });
+    let minutes = Math.round(Math.atan2(y, x) / (2 * Math.PI) * 1440);
+    minutes = ((minutes % 1440) + 1440) % 1440;
+    return String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+  }
+
+  function beerLabel(b) { return `${b.name} (${fmt(Number(b.score))})`; }
+
+  // Regner ut alle fun facts for guiden som vises og tegner dem
+  function renderFacts() {
+    const section = document.getElementById('facts');
+    const beers = allBeers.filter(b => b.score !== null && b.score !== undefined && !isNaN(Number(b.score)));
+    if (beers.length === 0) { section.hidden = true; return; }
+    section.hidden = false;
+
+    const scores = beers.map(b => Number(b.score));
+    const byScore = [...beers].sort((a, b) => Number(b.score) - Number(a.score));
+    const groups = []; // [{ title, rows: [[label, value, note?]], extra? }]
+
+    /* --- Score --- */
+    const avgScore = avgOf(scores);
+    const high = beers.filter(b => Number(b.score) >= 8).length;
+    const dist = Array(10).fill(0);
+    scores.forEach(s => dist[Math.min(10, Math.max(1, Math.round(s))) - 1]++);
+    const maxDist = Math.max(...dist);
+    const allCrowd = beers.flatMap(b => (ratingsByBeer[b.id] || []).map(r => Number(r.score)));
+    const scoreRows = [
+      ['Snittscore', fmt(avgScore) + ' / 10'],
+      ['Høyest ratet', beerLabel(byScore[0])],
+      ['Lavest ratet', beerLabel(byScore[byScore.length - 1])],
+      ['Fått 8 eller mer', `${high} av ${beers.length} (${pct(high, beers.length)})`]
+    ];
+    if (allCrowd.length) scoreRows.push(['Publikums snitt på disse ølene', `${fmt(avgOf(allCrowd))} / 10`, `Fra ${allCrowd.length} ${plural(allCrowd.length, 'rating', 'ratinger')}`]);
+    groups.push({
+      title: '⭐ Score',
+      rows: scoreRows,
+      extra: `<div class="score-dist" title="Antall øl per score">${dist.map(n => `<div style="height:${maxDist ? n / maxDist * 100 : 0}%" title="${n} øl"></div>`).join('')}</div>
+        <div class="score-dist-labels">${dist.map((_, i) => `<span>${i + 1}</span>`).join('')}</div>`
+    });
+
+    /* --- Typer og bryggerier --- */
+    const types = groupBy(beers, 'type');
+    const breweries = groupBy(beers, 'brewery');
+    // Favoritt-type: helst blant typer med minst 2 øl, så én enkelt øl ikke avgjør alt
+    const favType = bestGroup(types, types.some(t => t.count >= 2) ? 2 : 1);
+    const mostType = biggestGroup(types);
+    const favBrewery = bestGroup(breweries, 4);
+    const mostBrewery = biggestGroup(breweries);
+    groups.push({
+      title: '🍻 Typer og bryggerier',
+      rows: [
+        ['Favoritt-øltype', favType ? `${favType.name} (snitt ${fmt(favType.avg)})` : '–'],
+        ['Mest smakte type', mostType ? `${mostType.name} (${mostType.count} øl)` : '–'],
+        ['Favorittbryggeri', favBrewery ? `${favBrewery.name} (snitt ${fmt(favBrewery.avg)})` : 'Ingen med 4+ øl ennå', 'Krever minst 4 smakte øl fra bryggeriet'],
+        ['Flest øl fra', mostBrewery ? `${mostBrewery.name} (${mostBrewery.count} øl)` : '–']
+      ]
+    });
+
+    /* --- Land --- */
+    const countries = groupBy(beers, 'country');
+    const bestCountry = bestGroup(countries, countries.some(c => c.count >= 2) ? 2 : 1);
+    const withCountry = beers.filter(b => (b.country || '').trim());
+    const norwegian = withCountry.filter(b => isNorwegian(b.country)).length;
+    groups.push({
+      title: '🌍 Land',
+      rows: [
+        ['Antall land', String(countries.length)],
+        ['Beste ølland', bestCountry ? `${bestCountry.name} (snitt ${fmt(bestCountry.avg)})` : '–'],
+        ['Norske mot utenlandske', withCountry.length ? `${pct(norwegian, withCountry.length)} / ${pct(withCountry.length - norwegian, withCountry.length)}` : '–']
+      ]
+    });
+
+    /* --- Alkohol --- */
+    const withAbv = beers.filter(b => b.abv !== null && b.abv !== '' && !isNaN(Number(b.abv)));
+    const alcoholRows = [];
+    if (withAbv.length) {
+      const byAbv = [...withAbv].sort((a, b) => Number(b.abv) - Number(a.abv));
+      alcoholRows.push(['Gjennomsnittlig alkohol', fmt(avgOf(withAbv.map(b => Number(b.abv)))) + ' %']);
+      alcoholRows.push(['Sterkeste øl', `${byAbv[0].name} (${fmt(Number(byAbv[0].abv))} %)`]);
+      alcoholRows.push(['Svakeste øl', `${byAbv[byAbv.length - 1].name} (${fmt(Number(byAbv[byAbv.length - 1].abv))} %)`]);
+      if (withAbv.length >= 3) {
+        const r = correlation(withAbv.map(b => Number(b.abv)), withAbv.map(b => Number(b.score)));
+        const verdict = r >= 0.5 ? 'Ja, tydelig! Jo sterkere, jo bedre 💪'
+          : r >= 0.2 ? 'Litt. Sterkere øl scorer gjerne litt høyere'
+          : r <= -0.5 ? 'Nei, tvert imot! Lettere øl vinner'
+          : r <= -0.2 ? 'Nei, lettere øl scorer gjerne litt høyere'
+          : 'Nei, alkoholen spiller ingen rolle';
+        alcoholRows.push(['Får sterkere øl høyere score?', verdict, `Korrelasjon ${fmt(r, 2)}`]);
+      }
+    } else {
+      alcoholRows.push(['Gjennomsnittlig alkohol', '–']);
+    }
+    groups.push({ title: '🔥 Alkohol', rows: alcoholRows });
+
+    /* --- Tid --- */
+    const dated = beers.map(beerDate).filter(Boolean);
+    const now = new Date();
+    const thisMonth = dated.filter(d => d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()).length;
+    const thisYear = dated.filter(d => d.getFullYear() === now.getFullYear()).length;
+
+    const perMonth = {};
+    dated.forEach(d => { const k = d.getFullYear() * 12 + d.getMonth(); perMonth[k] = (perMonth[k] || 0) + 1; });
+    const topMonth = Object.entries(perMonth).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0];
+
+    const perDay = Array(7).fill(0);
+    dated.forEach(d => perDay[d.getDay()]++);
+    const topDay = perDay.indexOf(Math.max(...perDay));
+
+    // Uker på rad med minst én øl
+    const weeks = [...new Set(dated.map(weekNumber))].sort((a, b) => a - b);
+    let longest = 0, run = 0;
+    weeks.forEach((w, i) => { run = i > 0 && w === weeks[i - 1] + 1 ? run + 1 : 1; longest = Math.max(longest, run); });
+    // Nåværende streak teller hvis siste øl var denne eller forrige uke
+    let current = 0;
+    const thisWeek = weekNumber(now);
+    if (weeks.length && weeks[weeks.length - 1] >= thisWeek - 1) {
+      current = 1;
+      for (let i = weeks.length - 1; i > 0 && weeks[i - 1] === weeks[i] - 1; i--) current++;
+    }
+
+    const timeRows = [
+      ['Smakt denne måneden', `${thisMonth} øl`],
+      ['Smakt i år', `${thisYear} øl`]
+    ];
+    if (topMonth) {
+      const k = Number(topMonth[0]);
+      timeRows.push(['Mest aktive måned', `${MONTHS[k % 12]} ${Math.floor(k / 12)} (${topMonth[1]} øl)`]);
+      timeRows.push(['Favorittdag', `${WEEKDAYS[topDay][0].toUpperCase() + WEEKDAYS[topDay].slice(1)} (${perDay[topDay]} øl)`]);
+      timeRows.push(['Gjennomsnittlig klokkeslett', 'kl. ' + averageClock(dated)]);
+      timeRows.push(['Streak nå', `${current} ${plural(current, 'uke', 'uker')}`, current ? streakComment(current) : 'Smak en øl denne uka for å starte en ny streak!']);
+      timeRows.push(['Lengste streak', `${longest} ${plural(longest, 'uke', 'uker')}`, streakComment(longest)]);
+    }
+    groups.push({ title: '📅 Tid', rows: timeRows });
+
+    /* --- Publikum --- */
+    const rated = beers.map(b => ({ b, c: crowdStats(b.id) })).filter(x => x.c.count > 0);
+    const crowdRows = [];
+    if (rated.length) {
+      const agree = rated.filter(x => Math.abs(x.c.avg - Number(x.b.score)) <= 1).length;
+      const disagree = [...rated].sort((a, b) => Math.abs(b.c.avg - Number(b.b.score)) - Math.abs(a.c.avg - Number(a.b.score)))[0];
+      const crowdFav = [...rated].sort((a, b) => b.c.avg - a.c.avg || b.c.count - a.c.count)[0];
+      crowdRows.push(['Publikum er enig', `${pct(agree, rated.length)} av gangene`, 'Enig = under 1 poeng fra hverandre']);
+      crowdRows.push(['Mest uenige om', disagree.b.name, `Guiden: ${fmt(Number(disagree.b.score))}, publikum: ${fmt(disagree.c.avg)}`]);
+      crowdRows.push(['Publikums favoritt', `${crowdFav.b.name} (${fmt(crowdFav.c.avg)})`]);
+    } else {
+      crowdRows.push(['Publikum', 'Ingen publikumsratinger ennå']);
+    }
+    groups.push({ title: '👥 Publikum', rows: crowdRows });
+
+    /* --- Uthevede tall som alltid vises --- */
+    const highlights = [
+      ['Snittscore', fmt(avgScore), `${beers.length} øl ratet`],
+      ['Favoritt-øltype', favType ? escapeHtml(favType.name) : '–', favType ? `snitt ${fmt(favType.avg)}` : ''],
+      ['Land', String(countries.length), plural(countries.length, 'land smakt fra', 'land smakt fra')],
+      ['Streak', `${current} ${plural(current, 'uke', 'uker')}`, current ? escapeHtml(streakComment(current)) : `Lengste: ${longest} ${plural(longest, 'uke', 'uker')}`]
+    ];
+    document.getElementById('facts-highlights').innerHTML = highlights.map(([label, value, sub]) => `
+      <div class="fact-tile">
+        <div class="fact-tile-label">${label}</div>
+        <div class="fact-tile-value">${value}</div>
+        <div class="fact-tile-sub">${sub}</div>
+      </div>`).join('');
+
+    // Navn på øl, bryggerier osv. er tekst fra databasen og escapes før de settes inn
+    document.getElementById('facts-all').innerHTML = groups.map(g => `
+      <div class="fact-group">
+        <h3>${g.title}</h3>
+        ${g.rows.map(([label, value, note]) => `
+          <div class="fact-row">
+            <span>${escapeHtml(label)}</span>
+            <span>${escapeHtml(value)}${note ? `<div class="fact-note">${escapeHtml(note)}</div>` : ''}</span>
+          </div>`).join('')}
+        ${g.extra || ''}
+      </div>`).join('');
+  }
+
+  // Viser eller skjuler alle fun facts
+  function toggleFacts() {
+    const all = document.getElementById('facts-all');
+    all.hidden = !all.hidden;
+    document.getElementById('facts-toggle').textContent = all.hidden ? 'Vis alle fun facts' : 'Skjul fun facts';
   }
 
   // Lukker popupen

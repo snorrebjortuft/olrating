@@ -146,6 +146,13 @@
     .profile-row .btn-submit { width: auto; margin-top: 0; }
     .profile-link { font-size: 0.85rem; color: var(--text-muted); margin-top: 0.75rem; }
     .profile-link a { color: var(--gold-dark); }
+    /* «Om meg»-feltet under navnet */
+    .profile-bio { margin-top: 1.25rem; }
+    .profile-bio label { display: block; font-size: 0.8rem; font-weight: 500; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.4rem; }
+    .profile-bio textarea { width: 100%; min-height: 110px; resize: vertical; padding: 0.6rem 0.9rem; border: 1.5px solid var(--border-solid); border-radius: 8px; font-family: 'DM Sans', sans-serif; font-size: 0.95rem; line-height: 1.5; color: var(--text); outline: none; }
+    .profile-bio textarea:focus { border-color: var(--gold); }
+    .profile-bio-foot { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-top: 0.5rem; font-size: 0.8rem; color: var(--text-muted); }
+    .profile-bio-foot .btn-submit { width: auto; margin-top: 0; }
     .empty-list { text-align: center; padding: 2rem; color: var(--text-muted); font-size: 0.9rem; }
     .loading-list { text-align: center; padding: 2rem; color: var(--text-muted); }
 
@@ -230,6 +237,15 @@
       <div class="profile-row">
         <input type="text" id="p-name" placeholder="Ditt navn, f.eks. Snorre" />
         <button class="btn-submit" id="profile-btn" onclick="saveProfile()">Lagre navn</button>
+      </div>
+      <!-- «Om meg»: kort tekst som vises øverst på din offentlige guide -->
+      <div class="profile-bio">
+        <label for="p-bio">Om meg</label>
+        <textarea id="p-bio" maxlength="1000" placeholder="Fortell litt om deg selv og øl-smaken din..." oninput="updateBioCount()"></textarea>
+        <div class="profile-bio-foot">
+          <span id="p-bio-count">0 / 1000</span>
+          <button class="btn-submit" id="bio-btn" onclick="saveBio()">Lagre «Om meg»</button>
+        </div>
       </div>
       <div class="profile-link">Din offentlige guide: <a id="guide-link" href="index.html">index.html</a></div>
     </div>
@@ -501,11 +517,14 @@
     link.href = `index.html?guide=${currentUser.id}`;
     link.textContent = link.href;
 
-    const { data, error } = await db.from('profiles').select('display_name').eq('id', currentUser.id).maybeSingle();
+    // select('*') så siden virker også før «Om meg»-kolonnen er lagt til i databasen
+    const { data, error } = await db.from('profiles').select('*').eq('id', currentUser.id).maybeSingle();
     if (error) { console.error(error); return; }
 
     if (data) {
       document.getElementById('p-name').value = data.display_name;
+      document.getElementById('p-bio').value = data.bio || '';
+      updateBioCount();
     } else {
       // Ny bruker: bruk navnet fra registreringen, ellers første del av e-posten
       const meta = currentUser.user_metadata || {};
@@ -523,6 +542,20 @@
     if (error) { alert('Feil ved lagring: ' + error.message); return; }
     document.getElementById('toast').textContent = '✓ Navn lagret!';
     showToast();
+  }
+
+  // Lagrer «Om meg»-teksten. Krever kolonnen fra supabase/om-meg.sql
+  async function saveBio() {
+    const bio = document.getElementById('p-bio').value.trim();
+    const { error } = await db.from('profiles').update({ bio: bio || null }).eq('id', currentUser.id);
+    if (error) { alert('Feil ved lagring: ' + error.message); return; }
+    document.getElementById('toast').textContent = '✓ «Om meg» lagret!';
+    showToast();
+  }
+
+  // Viser hvor mange tegn som er brukt av «Om meg»-teksten
+  function updateBioCount() {
+    document.getElementById('p-bio-count').textContent = document.getElementById('p-bio').value.length + ' / 1000';
   }
 
   // Konverterer score til stjerner (samme som forsiden)
