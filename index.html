@@ -117,6 +117,9 @@
     .modal-body p { margin-top: 1rem; line-height: 1.7; color: var(--text-muted); font-size: 0.95rem; }
     /* Rad med info som bryggeri, type, ABV og land i popupen */
     .tag-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+    /* Linje med smakstidspunkt i popupen */
+    .tasted-at { margin-top: 0.75rem; font-size: 0.85rem; color: var(--text-muted); }
+    .tasted-at:empty { display: none; }
     .tag { background: var(--cream2); border: 1px solid var(--border); color: var(--mid); font-size: 0.8rem; padding: 3px 10px; border-radius: 20px; }
 
     /* Lightbox – mørkt lag som dekker hele siden når bilde er forstørret */
@@ -163,6 +166,7 @@
       <option value="score-asc">Laveste score</option>
       <option value="name-asc">Navn (A–Å)</option>
       <option value="newest">Nyeste først</option>
+      <option value="tasted-desc">Sist smakt</option>
     </select>
 
     <!-- Nedtrekksmeny for å filtrere på øltype. Fylles dynamisk med alle typer som finnes i databasen når siden lastes -->
@@ -197,6 +201,8 @@
       </div>
       <!-- Info som bryggeri, type, ABV og land fylles inn som "tags" av JavaScript -->
       <div class="tag-row" id="modal-tags"></div>
+      <!-- Når ølen ble smakt, skjules hvis tidspunkt mangler -->
+      <div class="tasted-at" id="modal-tasted"></div>
       <!-- Anmeldelsensteksten -->
       <p id="modal-review"></p>
     </div>
@@ -285,6 +291,8 @@
     else if (sort === 'score-asc') filtered.sort((a,b) => a.score - b.score);
     else if (sort === 'name-asc') filtered.sort((a,b) => a.name.localeCompare(b.name));
     else if (sort === 'newest') filtered.sort((a,b) => new Date(b.created_at) - new Date(a.created_at));
+    // Sist smakt først; øl uten smakstidspunkt havner nederst
+    else if (sort === 'tasted-desc') filtered.sort((a,b) => (b.tasted_at ? new Date(b.tasted_at) : 0) - (a.tasted_at ? new Date(a.tasted_at) : 0));
 
     const grid = document.getElementById('beer-grid');
 
@@ -315,6 +323,13 @@
     `).join('');
   }
 
+  // Formaterer smakstidspunkt pent, f.eks. "21. des. 2026 kl. 10:15"
+  function formatTasted(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString('nb-NO', { day: 'numeric', month: 'short', year: 'numeric' }) +
+      ' kl. ' + d.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });
+  }
+
   // Åpner popupen med detaljert om en øl
 
   function openModal(b) {
@@ -328,6 +343,9 @@
     // Bygg info "tags" for bryggeri, type, ABV og land, og sett dem inn i popupen
     const tags = [b.brewery, b.type, b.abv ? b.abv + ' %' : null, b.country].filter(Boolean);
     document.getElementById('modal-tags').innerHTML = tags.map(t => `<span class="tag">${t}</span>`).join('');
+
+    // Vis når ølen ble smakt, f.eks. "🕒 Smakt 21. des. 2026 kl. 10:15"
+    document.getElementById('modal-tasted').textContent = b.tasted_at ? '🕒 Smakt ' + formatTasted(b.tasted_at) : '';
     
     // Gjør popupen synlig ved å legge til klassen "open" som i CSS gjør at den vises
     document.getElementById('modal').classList.add('open');
