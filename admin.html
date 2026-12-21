@@ -144,6 +144,11 @@
     .profile-row input { flex: 1; min-width: 200px; padding: 0.6rem 0.9rem; border: 1.5px solid var(--border-solid); border-radius: 8px; font-family: 'DM Sans', sans-serif; font-size: 0.95rem; color: var(--text); outline: none; }
     .profile-row input:focus { border-color: var(--gold); }
     .profile-row .btn-submit { width: auto; margin-top: 0; }
+    /* Navn og guidenavn med små etiketter over feltene */
+    .profile-field { flex: 1; min-width: 200px; display: flex; flex-direction: column; }
+    .profile-field label, .auth-label { display: block; font-size: 0.8rem; font-weight: 500; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.4rem; }
+    .profile-field input { width: 100%; }
+    .profile-row.names { align-items: flex-end; }
     .profile-link { font-size: 0.85rem; color: var(--text-muted); margin-top: 0.75rem; }
     .profile-link a { color: var(--gold-dark); }
     /* «Om meg»-feltet under navnet */
@@ -217,8 +222,9 @@
       <!-- Registrering av ny bruker med eget navn på ølguiden -->
       <div class="auth-form" id="signup-form">
         <h2>Opprett bruker</h2>
-        <p>Lag din egen ølguide. Navnet vises på forsiden.</p>
-        <input type="text" id="signup-name" placeholder="Navn på ølguiden, f.eks. Snorre" autocomplete="nickname" maxlength="40" />
+        <p>Lag din egen ølguide. Gi guiden et navn, så vises den på forsiden med «av» og navnet ditt under.</p>
+        <input type="text" id="signup-name" placeholder="Ditt navn, f.eks. Marcus" autocomplete="nickname" maxlength="40" />
+        <input type="text" id="signup-guide" placeholder="Navn på guiden (valgfritt)" maxlength="60" />
         <input type="email" id="signup-email" placeholder="E-post" autocomplete="email" />
         <input type="password" id="signup-password" placeholder="Passord (minst 6 tegn)" autocomplete="new-password" />
         <input type="password" id="signup-password2" placeholder="Gjenta passord" autocomplete="new-password" onkeydown="if(event.key==='Enter')trySignup()" />
@@ -235,8 +241,15 @@
     <!-- Profilkort: navnet på din ølguide som vises på forsiden -->
     <div class="card profile-card">
       <h2>Din ølguide</h2>
-      <div class="profile-row">
-        <input type="text" id="p-name" placeholder="Ditt navn, f.eks. Snorre" />
+      <div class="profile-row names">
+        <div class="profile-field">
+          <label for="p-guide">Navn på guiden</label>
+          <input type="text" id="p-guide" maxlength="60" placeholder="F.eks. Humle &amp; Hjerte" />
+        </div>
+        <div class="profile-field">
+          <label for="p-name">Ditt navn (vises som «av …»)</label>
+          <input type="text" id="p-name" maxlength="40" placeholder="F.eks. Snorre" />
+        </div>
         <button class="btn-submit" id="profile-btn" onclick="saveProfile()">Lagre navn</button>
       </div>
       <!-- «Om meg»: kort tekst som vises øverst på din offentlige guide -->
@@ -396,9 +409,16 @@
     document.getElementById(signup ? 'signup-name' : 'login-email').focus();
   }
 
-  // Oppretter ny bruker i Supabase Auth, med navnet på ølguiden lagret på brukeren
+  // Standardnavn på guiden hvis brukeren ikke velger et selv: «Snorres ølguide», «Marcus' ølguide»
+  function defaultGuideName(name) {
+    name = (name || '').trim();
+    return name + (/[sxz]$/i.test(name) ? "'" : 's') + ' ølguide';
+  }
+
+  // Oppretter ny bruker i Supabase Auth, med navnet og guidenavnet lagret på brukeren
   async function trySignup() {
     const name = document.getElementById('signup-name').value.trim();
+    const guideName = document.getElementById('signup-guide').value.trim() || defaultGuideName(name);
     const email = document.getElementById('signup-email').value.trim();
     const password = document.getElementById('signup-password').value;
     const password2 = document.getElementById('signup-password2').value;
@@ -411,7 +431,7 @@
     infoEl.style.display = 'none';
 
     // Enkle sjekker før vi spør Supabase
-    if (!name) return showError('Skriv inn et navn på ølguiden.');
+    if (!name) return showError('Skriv inn navnet ditt.');
     if (!email) return showError('Skriv inn e-post.');
     if (password.length < 6) return showError('Passordet må ha minst 6 tegn.');
     if (password !== password2) return showError('Passordene er ikke like.');
@@ -425,7 +445,7 @@
       email,
       password,
       options: {
-        data: { display_name: name },
+        data: { display_name: name, guide_name: guideName },
         emailRedirectTo: location.origin + location.pathname
       }
     });
@@ -530,22 +550,32 @@
 
     if (data) {
       document.getElementById('p-name').value = data.display_name;
+      document.getElementById('p-guide').value = data.guide_name || defaultGuideName(data.display_name);
       document.getElementById('p-bio').value = data.bio || '';
       updateBioCount();
     } else {
       // Ny bruker: bruk navnet fra registreringen, ellers første del av e-posten
       const meta = currentUser.user_metadata || {};
       const name = (meta.display_name || (currentUser.email || 'Ny bruker').split('@')[0]).trim();
+      const guideName = (meta.guide_name || '').trim() || defaultGuideName(name);
       document.getElementById('p-name').value = name;
-      await db.from('profiles').insert([{ id: currentUser.id, display_name: name }]);
+      document.getElementById('p-guide').value = guideName;
+      const { error: insertError } = await db.from('profiles').insert([{ id: currentUser.id, display_name: name, guide_name: guideName }]);
+      // Før supabase/guidenavn.sql er kjørt finnes ikke kolonnen guide_name: lagre bare navnet
+      if (insertError && /guide_name/.test(insertError.message)) {
+        await db.from('profiles').insert([{ id: currentUser.id, display_name: name }]);
+      }
     }
   }
 
-  // Lagrer navnet på ølguiden
+  // Lagrer navnet på ølguiden og navnet ditt. Tomt guidenavn gir standardnavnet
   async function saveProfile() {
     const name = document.getElementById('p-name').value.trim();
-    if (!name) { alert('Navn er påkrevd.'); return; }
-    const { error } = await db.from('profiles').upsert({ id: currentUser.id, display_name: name });
+    if (!name) { alert('Navnet ditt er påkrevd.'); return; }
+    const guideInput = document.getElementById('p-guide');
+    const guideName = guideInput.value.trim() || defaultGuideName(name);
+    guideInput.value = guideName;
+    const { error } = await db.from('profiles').upsert({ id: currentUser.id, display_name: name, guide_name: guideName });
     if (error) { alert('Feil ved lagring: ' + error.message); return; }
     document.getElementById('toast').textContent = '✓ Navn lagret!';
     showToast();
