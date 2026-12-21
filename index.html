@@ -146,7 +146,7 @@
 
 <!-- Headeren med logo og navigasjon -->
 <header>
-  <h1>🍺 Ølrating<span>Fasit ølguide</span></h1>
+  <h1>🍺 Ølrating<span id="guide-title">Fasit ølguide</span></h1>
   <!-- Navigasjonslenke til admin siden hvor man kan legge til og redigere øl i databasen -->
   <nav><a href="admin.html">Admin</a></nav>
 </header>
@@ -154,6 +154,9 @@
 <!-- Hovedinnholdet med søk, filter og grid av øl -->
 <main>
   <div class="controls">
+    <!-- Velg hvilken brukers ølguide som skal vises. Fylles med alle brukere fra databasen -->
+    <select id="guide" onchange="changeGuide()"></select>
+
     <!-- Søkefelt kaller renderGrid() hver gang brukeren skriver noe for å oppdatere visningen -->
     <input type="text" id="search" placeholder="Søk på øl, bryggeri eller type..." oninput="renderGrid()" />
     
@@ -222,12 +225,60 @@
   // Lagrer alle øl i minnet så vi slipper å hente dem fra databasen hver gang brukeren søker
   let allBeers = [];
 
+  // Alle brukere (ølguider) og id-en til guiden som vises nå
+  let guides = [];
+  let currentGuideId = null;
+
+  /* Henter alle ølguider (brukerprofiler) og velger hvilken som skal vises.
+  Guiden kan velges i lenken, f.eks. index.html?guide=<bruker-id>, ellers vises den første.
+  */
+  async function loadGuides() {
+    const { data, error } = await db.from('profiles').select('id, display_name').order('created_at', { ascending: true });
+    // Hvis profiler ikke kan hentes, vises alle øl som før
+    if (error) console.error(error);
+    guides = data || [];
+
+    const fromUrl = new URLSearchParams(location.search).get('guide');
+    currentGuideId = guides.some(g => g.id === fromUrl) ? fromUrl : (guides[0] ? guides[0].id : null);
+
+    const sel = document.getElementById('guide');
+    sel.innerHTML = '';
+    guides.forEach(g => {
+      const o = document.createElement('option');
+      o.value = g.id; o.textContent = g.display_name + 's ølguide';
+      if (g.id === currentGuideId) o.selected = true;
+      sel.appendChild(o);
+    });
+    // Ingen grunn til å vise velgeren hvis det bare finnes én guide
+    sel.style.display = guides.length > 1 ? '' : 'none';
+
+    updateGuideTitle();
+    loadBeers();
+  }
+
+  // Bytter til en annen brukers ølguide og oppdaterer lenken så den kan deles
+  function changeGuide() {
+    currentGuideId = document.getElementById('guide').value;
+    history.replaceState(null, '', '?guide=' + currentGuideId);
+    document.getElementById('filter-type').value = '';
+    updateGuideTitle();
+    loadBeers();
+  }
+
+  // Viser navnet på guiden under logoen
+  function updateGuideTitle() {
+    const g = guides.find(g => g.id === currentGuideId);
+    document.getElementById('guide-title').textContent = g ? g.display_name + 's ølguide' : 'Fasit ølguide';
+  }
+
   /* Henter øl fra Supabase
   asynch betyr at funksjonen kan vente på svar fra databasen uten å fryse siden
   */
   async function loadBeers() {
-    // Henter alle rader fra tabellen "beers", sortert etter når de ble lagt til (nyeste først)
-    const { data, error } = await db.from('beers').select('*').order('created_at', { ascending: false });
+    // Henter ølene i valgt guide fra tabellen "beers", sortert etter når de ble lagt til (nyeste først)
+    let query = db.from('beers').select('*').order('created_at', { ascending: false });
+    if (currentGuideId) query = query.eq('user_id', currentGuideId);
+    const { data, error } = await query;
     
     // Hvis noe gikk galt, skriv feilmelding til konsollen og stopp
     if (error) { console.error(error); return; }
@@ -353,8 +404,8 @@
     if (e.target === document.getElementById('modal')) closeModal();
   });
 
-  // Start siden: hent øl fra Supabase og tegn dem på siden
-  loadBeers();
+  // Start siden: hent ølguidene og ølene fra Supabase og tegn dem på siden
+  loadGuides();
 </script>
 </body>
 </html>
