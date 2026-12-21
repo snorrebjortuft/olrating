@@ -126,6 +126,9 @@
     .btn-cancel:hover { background: var(--cream2); }
     .card.editing {border-color: var(--gold); box-shadow: 0 0 0 3px rgba(201,168,76,0.15); }
     .remove-img-btn { position: absolute; top: 6px; right: 6px; background: rgba(0,0,0,0.6); color: white; border: none; border-radius: 50%; width: 28px; height: 28px; cursor: pointer; font-size: 1rem; }
+    /* Søkefelt over øllisten */
+    .search-input { width: 100%; padding: 0.6rem 0.9rem; border: 1.5px solid var(--border-solid); border-radius: 8px; font-family: 'DM Sans', sans-serif; font-size: 0.95rem; color: var(--text); background: white; outline: none; margin-bottom: 1rem; transition: border-color 0.2s; }
+    .search-input:focus { border-color: var(--gold); }
     /* Profilkortet øverst i adminpanelet (navn på ølguiden) */
     .profile-card { margin-bottom: 2rem; }
     .profile-row { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
@@ -271,6 +274,8 @@
       <!-- Høyre kolonne; liste over alle øl i databasen -->
       <div class="card">
         <h2>Mine øl (<span id="beer-count">0</span>)</h2>
+        <!-- Søk for å sjekke om en øl allerede er ratet -->
+        <input type="search" class="search-input" id="search-input" placeholder="Søk etter navn, bryggeri, type eller land..." oninput="renderList()" />
         <div id="beer-list"><div class="loading-list">Laster...</div></div>
       </div>
     </div>
@@ -315,6 +320,8 @@
   /* Midlertidig lagring av ølet under redigering */
   let editingBeerId = null;
 
+  /* Alle øl hentet fra databasen, brukes av søket */
+  let allBeers = [];
   /* Den innloggede brukeren. Hver bruker har sin egen ølguide,
   så alle øl som lagres knyttes til denne brukerens id. */
   let currentUser = null;
@@ -355,6 +362,8 @@
     await db.auth.signOut(); // Avslutter sesjonen i Supabase
     currentUser = null;
     cancelEdit(); // Tøm skjemaet så neste bruker ikke ser forrige brukers data
+    allBeers = []; // Glem forrige brukers øl og søk
+    document.getElementById('search-input').value = '';
     // Skjul admin panelet og vis innloggingsskjermen igjen
     document.getElementById('admin-panel').style.display = 'none';
     document.getElementById('login-screen').style.display = 'flex';
@@ -642,11 +651,22 @@
     const { data, error } = await db.from('beers').select('*').eq('user_id', currentUser.id).order('score', { ascending: false });
     if (error) { console.error(error); return; }
 
-    const beers = data || [];
-    document.getElementById('beer-count').textContent = beers.length; // Oppdater antallet i overskriften
+    allBeers = data || [];
+    document.getElementById('beer-count').textContent = allBeers.length; // Oppdater antallet i overskriften
+    renderList();
+  }
 
+  // Viser øllisten, filtrert på det som står i søkefeltet
+  function renderList() {
     const list = document.getElementById('beer-list');
-    if (beers.length === 0) { list.innerHTML = '<div class="empty-list">Ingen øl lagt til ennå.</div>'; return; }
+    if (allBeers.length === 0) { list.innerHTML = '<div class="empty-list">Ingen øl lagt til ennå.</div>'; return; }
+
+    // Søket ser på navn, bryggeri, type og land, og bryr seg ikke om store/små bokstaver
+    const query = document.getElementById('search-input').value.trim().toLowerCase();
+    const beers = allBeers.filter(b =>
+      [b.name, b.brewery, b.type, b.country].some(v => v && v.toLowerCase().includes(query))
+    );
+    if (beers.length === 0) { list.innerHTML = '<div class="empty-list">Ingen øl matcher søket. Denne er ikke ratet ennå.</div>'; return; }
     
     // Generer en rad per øl i listen
     list.innerHTML = beers.map(b => `
