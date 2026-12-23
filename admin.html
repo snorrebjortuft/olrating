@@ -223,7 +223,7 @@
       <div class="auth-form" id="signup-form">
         <h2>Opprett bruker</h2>
         <p>Lag din egen ølguide. Gi guiden et navn, så vises den på forsiden med «av» og navnet ditt under.</p>
-        <input type="text" id="signup-name" placeholder="Ditt navn, f.eks. Marcus" autocomplete="nickname" maxlength="40" />
+        <input type="text" id="signup-name" placeholder="Ditt navn" autocomplete="nickname" maxlength="40" />
         <input type="text" id="signup-guide" placeholder="Navn på guiden (valgfritt)" maxlength="60" />
         <input type="email" id="signup-email" placeholder="E-post" autocomplete="email" />
         <input type="password" id="signup-password" placeholder="Passord (minst 6 tegn)" autocomplete="new-password" />
@@ -244,11 +244,11 @@
       <div class="profile-row names">
         <div class="profile-field">
           <label for="p-guide">Navn på guiden</label>
-          <input type="text" id="p-guide" maxlength="60" placeholder="F.eks. Humle &amp; Hjerte" />
+          <input type="text" id="p-guide" maxlength="60" />
         </div>
         <div class="profile-field">
           <label for="p-name">Ditt navn (vises som «av …»)</label>
-          <input type="text" id="p-name" maxlength="40" placeholder="F.eks. Snorre" />
+          <input type="text" id="p-name" maxlength="40" />
         </div>
         <button class="btn-submit" id="profile-btn" onclick="saveProfile()">Lagre navn</button>
       </div>
@@ -269,27 +269,27 @@
         <h2 id="form-title">Legg til ny øl</h2>
         <div class="form-group">
           <label>Navn *</label>
-          <input type="text" id="f-name" placeholder="f.eks. Nøgne Ø Imperial Stout" />
+          <input type="text" id="f-name" />
         </div>
         <div class="form-group">
           <label>Bryggeri</label>
-          <input type="text" id="f-brewery" placeholder="f.eks. Nøgne Ø" />
+          <input type="text" id="f-brewery" />
         </div>
         <!-- To felt side om side -->
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem">
           <div class="form-group">
             <label>Type</label>
-            <input type="text" id="f-type" placeholder="f.eks. Stout" />
+            <input type="text" id="f-type" />
           </div>
           <div class="form-group">
             <label>ABV (%)</label>
-            <input type="number" id="f-abv" placeholder="5.5" step="0.1" min="0" max="100" />
+            <input type="number" id="f-abv" step="0.1" min="0" max="100" />
           </div>
         </div>
 
         <div class="form-group">
           <label>Land</label>
-          <input type="text" id="f-country" placeholder="f.eks. Norge" />
+          <input type="text" id="f-country" />
         </div>
 
         <!-- Tidspunkt for når ølen ble smakt. Fylles automatisk med nå-tid for ny øl -->
